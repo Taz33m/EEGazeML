@@ -126,6 +126,28 @@ header {
   letter-spacing: -1.8px;
   text-decoration: none;
 }
+#film {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 9px;
+  font-size: 14px;
+  font-weight: bold;
+  background: black;
+  color: white;
+  border: 1px solid black;
+  text-decoration: none;
+}
+#film:hover {
+  background: white;
+  color: black;
+}
+#film span {
+  font-size: 11px;
+}
+#film time {
+  font: 12px monospace;
+}
 nav {
   gap: 0;
 }
@@ -430,6 +452,23 @@ footer {
   border-block: 1px solid;
   font-size: 13px;
 }
+@media (max-width: 1150px) {
+  header {
+    gap: 10px;
+  }
+  nav a {
+    padding-inline: 7px;
+  }
+}
+@media (max-width: 980px) {
+  nav {
+    order: 1;
+    width: 100%;
+  }
+  nav a:first-child {
+    padding-left: 0;
+  }
+}
 @media (max-width: 1100px) {
   body {
     padding: 0 13px;
@@ -504,13 +543,6 @@ footer {
     gap: 7px;
     padding-bottom: 8px;
   }
-  nav {
-    order: 1;
-    width: 100%;
-  }
-  nav a:first-child {
-    padding-left: 0;
-  }
   .byline h1 {
     width: 100%;
   }
@@ -533,6 +565,8 @@ footer {
     gap: 9px 3px;
   }
   .tools {
+    order: 2;
+    width: 100%;
     font-size: 13px;
   }
   .toolbar {

@@ -4,10 +4,12 @@ import argparse
 import base64
 import gzip
 import json
+import shutil
 import struct
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+FILM = ROOT / "film"
 READER = ROOT / "src/reader"
 
 
@@ -124,6 +126,7 @@ def main():
     index.write_text(reader(), encoding="utf-8")
     print(f"Portable study written to {index}")
     if not args.reader_only:
+        shutil.copytree(FILM, args.output / "film", dirs_exist_ok=True)
         simulation(args.output / "simulator")
 
 

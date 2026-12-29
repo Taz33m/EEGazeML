@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Which one’s doing math? — EEGazeML</title>
+  <meta name="description" content="One person, two EEG recordings. Try to spot the subtraction task, then test the model’s answers against a second study. A one-minute film.">
+  <meta property="og:image" content="https://taz33m.github.io/EEGazeML/film/poster.png">
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="film.css">
+  <script defer src="film.js"></script>
+</head>
+<body>
+  <header>
+    <a class="brand" href="../">EEGazeML</a>
+    <nav aria-label="Study">
+      <a href="../">Recordings</a>
+      <a href="../#models">Models</a>
+      <a href="../#replication">Second study</a>
+      <a href="https://github.com/Taz33m/EEGazeML">GitHub ↗</a>
+    </nav>
+  </header>
+  <main>
+    <div class="strip"><span>Study film &nbsp; / &nbsp; 01:00</span><span>EEGMat &nbsp; + &nbsp; Shin B</span></div>
+    <div class="layout">
+      <div>
+        <div class="player">
+          <video controls playsinline preload="none" poster="poster.png" aria-labelledby="title">
+            <source src="EEGazeML.mp4" type="video/mp4">
+            <track label="English" kind="captions" srclang="en" src="en.vtt">
+          </video>
+          <button id="play" hidden><span>Play film</span></button>
+        </div>
+        <div class="caption">
+          <h1 id="title">EEG during mental arithmetic</h1>
+          <a href="EEGazeML.mp4" download>Download MP4 ↓</a>
+        </div>
+        <p id="error" hidden>Playback failed. Try downloading the MP4 or opening the transcript below.</p>
+      </div>
+      <aside>
+        <section id="chapters" hidden>
+          <h2>Chapters</h2>
+          <button data-start="0"><time>00:00</time>Two recordings, one person</button>
+          <button data-start="8"><time>00:08</time>The model misses</button>
+          <button data-start="14"><time>00:14</time>Watch two electrodes</button>
+          <button data-start="32.45"><time>00:32</time>Did it learn the clock?</button>
+          <button data-start="38"><time>00:38</time>A randomized test</button>
+          <button data-start="48"><time>00:48</time>Calibrating to one person</button>
+          <button data-start="56.5"><time>00:56</time>Try another pair</button>
+        </section>
+        <section class="links">
+          <h2>Inside the study</h2>
+          <a href="../#record/00/arithmetic">Inspect Subject 00’s traces →</a>
+          <a href="../#models/00/arithmetic/mdm/Fp1/Fp2">Compare Fp1 and Fp2 →</a>
+          <a href="../#replication">Check all 1,740 trials →</a>
+        </section>
+      </aside>
+    </div>
+    <details>
+      <summary>Transcript</summary>
+      <p>Okay, same person. Which time were they doing math in their head? A or B?</p>
+      <p>It’s B. Our model got it wrong. See all those squiggles? We squeezed them down to five numbers, and the model said, “Rest.” Both times.</p>
+      <p>Now, just watch these two. See how they’re practically tracing over each other? Here’s the same pair during subtractions. So we kept track of how each pair moved together. And this time, the model caught it.</p>
+      <p>We tried it on people it hadn’t seen before. Accuracy jumped from 62.5% to 75%. There’s one thing that bugs me, though. Rest always came first. What if we’d just built a really weird clock?</p>
+      <p>So we tried again with a different group. This time, they mixed up the order. 55%. And for 12 people, it picked one answer and stuck with it. All 60 times.</p>
+      <p>We gave it a session to get used to each person before we scored it. That helped with the guessing. I’d want more data before I’d trust that little bump.</p>
+      <p>Anyway, I’ve got another pair for you. <i>[Subject 01. The answer is A.]</i></p>
+    </details>
+  </main>
+  <footer>
+    <span>Data &nbsp; <a href="https://physionet.org/content/eegmat/1.0.0/">EEGMat, Zyma et al.</a> (<a href="https://opendatacommons.org/licenses/by/1-0/">ODC-By 1.0</a>) · <a href="https://doi.org/10.82901/nemar.nm000268">Shin et al., Experiment B</a></span>
+    <a href="../#method">Methods and limitations →</a>
+  </footer>
+</body>
+</html>

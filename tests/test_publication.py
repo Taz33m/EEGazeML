@@ -80,3 +80,17 @@ def test_binary_preview_matches_reader_layout():
     assert json.loads(embedded) == json.loads(
         (ROOT / "study/report.json").read_text(encoding="utf-8")
     )
+
+
+def test_film_is_separate_and_seekable():
+    with app.test_client() as client:
+        study = client.get("/").data
+        assert b'href="./film/"' in study and b"<video" not in study
+        with client.get("/film/") as page:
+            assert page.status_code == 200 and b'preload="none"' in page.data
+        with client.get("/film/en.vtt") as captions:
+            assert captions.mimetype == "text/vtt"
+            assert captions.data.startswith(b"WEBVTT")
+        with client.get("/film/EEGazeML.mp4", headers={"Range": "bytes=0-31"}) as clip:
+            assert clip.status_code == 206 and clip.mimetype == "video/mp4"
+            assert len(clip.data) == 32 and clip.data[4:8] == b"ftyp"

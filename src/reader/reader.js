@@ -619,6 +619,7 @@ $("story").textContent =
   ". Both scores fell below the cutoff, so the model predicted baseline twice.";
 if (location.protocol === "file:") {
   $("offline").hidden = true;
+  $("film").href = "https://taz33m.github.io/EEGazeML/film/";
   $("simulator").href = "https://taz33m.github.io/EEGazeML/simulator/";
 }
 exportTable();

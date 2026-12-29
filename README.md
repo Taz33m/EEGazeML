@@ -1,25 +1,41 @@
-# EEGazeML
+<a href="https://taz33m.github.io/EEGazeML/film/">
+  <img src="docs/film.svg" width="100%" alt="EEGazeML — Which one’s doing math? Watch the one-minute film about two EEG recordings from Subject 00.">
+</a>
 
-**[Compare models](https://taz33m.github.io/EEGazeML/#models) · [Second study](https://taz33m.github.io/EEGazeML/#replication) · [Explore recordings](https://taz33m.github.io/EEGazeML/) · [Study protocol](docs/comparison.md) · [Simulator](https://taz33m.github.io/EEGazeML/simulator/)**
+**[Watch the film](https://taz33m.github.io/EEGazeML/film/)** &nbsp; / &nbsp; [Explore recordings](https://taz33m.github.io/EEGazeML/) &nbsp; / &nbsp; [Compare models](https://taz33m.github.io/EEGazeML/#models) &nbsp; / &nbsp; [Second study](https://taz33m.github.io/EEGazeML/#replication) &nbsp; / &nbsp; [Methods](docs/comparison.md)
 
-Can a classifier distinguish mental arithmetic from baseline EEG in a person it has never seen?
+## Can EEG tell us when someone is doing mental arithmetic?
 
-A classifier that uses how electrodes vary together got **75.0%** of the minutes right in EEGMat. With the same approach refitted in [a second study](https://taz33m.github.io/EEGazeML/#replication), it got **55.0%** of the ten-second trials right. Both studies held out one person at a time. They differed in timing, participants and sensors.
+Both traces above come from the same electrode on the same person. In one recording they’re resting. In the other they’re repeatedly subtracting a number in their head. **The first classifier called both of them rest.**
 
-| Study | People | Order | Five bands | Full covariance | Unit trace |
-| --- | ---: | --- | ---: | ---: | ---: |
-| [EEGMat](docs/comparison.md) | 36 | Baseline first | 45/72 | 54/72 | 57/72 |
-| [Shin B](experiments/shin/protocol.md) | 29 | Randomized | 914/1,740 | 957/1,740 | 938/1,740 |
+[Open Subject 00](https://taz33m.github.io/EEGazeML/#record/00/arithmetic) and switch between the two minutes. The model’s arithmetic score rises from 26.40% to 43.56%, short of the 50% cutoff. It averaged the power in five frequency bands across the scalp. What did it miss?
 
-Removing overall scale from each covariance matrix gained three correct decisions in EEGMat. **That gain did not repeat** in Shin B. [Compare the held-out scores](https://taz33m.github.io/EEGazeML/#replication) by participant and condition, or inspect a single EEGMat recording below.
+[![Subject 00. The correlation between Fp1 and Fp2 falls from 0.942 at baseline to 0.750 during arithmetic. Open the interactive electrode maps.](docs/electrodes.png)](https://taz33m.github.io/EEGazeML/#models/00/arithmetic/mdm/Fp1/Fp2)
 
-One failure stood out. The covariance classifier gave all 60 trials the same label for 12 of 29 people in Shin B. In a separate [calibration experiment](experiments/shin/protocol.md#calibration-results), we used an earlier session without its labels. On the same 40 later trials per person, the number receiving only one label fell from 14 to three. Accuracy moved from 54.1% to 57.3%, with uncertainty spanning zero improvement.
+[Inspect Fp1 and Fp2 →](https://taz33m.github.io/EEGazeML/#models/00/arithmetic/mdm/Fp1/Fp2) &nbsp; These two electrodes move more closely together at rest. A second model kept track of how **all 19 electrodes** varied together. It got both minutes right. Each decision used a full minute, even though the film shows only a few seconds.
 
-[![Two interactive matrices for Subject 00. The correlation between Fp1 and Fp2 falls from 0.942 at baseline to 0.750 during arithmetic.](docs/electrodes.png)](https://taz33m.github.io/EEGazeML/#models/00/arithmetic/mdm/Fp1/Fp2)
+## What happens with a new person?
 
-[Select an electrode pair](https://taz33m.github.io/EEGazeML/#models/00/arithmetic/mdm/Fp1/Fp2) to compare the two minutes. The maps show the correlations implied by each minute’s covariance matrix. The model uses the entire matrix and predicts each minute independently.
+We held out one person at a time and trained on everyone else. In EEGMat, the covariance model got nine more recordings right than the five-band model. But rest always came first. [Timing alone left a measurable signature](docs/timing.md), so we tried the same approach in a second study with randomized trial order.
 
-## One minute per decision in EEGMat
+| Study | People | Decision | Five bands | Covariance |
+| :--- | ---: | :--- | ---: | ---: |
+| [EEGMat](https://taz33m.github.io/EEGazeML/#models) | 36 | 60 seconds | 45/72 · 62.5% | **54/72 · 75.0%** |
+| [Shin B](https://taz33m.github.io/EEGazeML/#replication) | 29 | 10 seconds | 914/1,740 · 52.5% | **957/1,740 · 55.0%** |
+
+The advantage shrank. We refitted each model within each study. The participants, sensors and trial lengths changed along with the order, so the difference can’t tell us how much timing mattered.
+
+**One answer, 60 times.** For 12 of the 29 people in Shin B, the covariance model gave every trial the same label. [Inspect the participant counts](https://taz33m.github.io/EEGazeML/#replication) or [read the calibration experiment](experiments/shin/protocol.md#calibration-results).
+
+<details>
+<summary><strong>What changed after calibration?</strong></summary>
+
+We used each person’s first session without its labels, then compared both approaches on the same 40 later trials per person. The number of people receiving only one label fell from 14 to three. Accuracy rose from 54.1% to 57.3%. The uncertainty interval included zero improvement.
+
+</details>
+
+<details>
+<summary><strong>All six EEGMat models, corrections and new errors</strong></summary>
 
 Every fold holds out **both** recordings from one participant. Each classifier learns from the other 35 people. Every method gets the first 60 seconds of each recording. Each recording gets one decision, even when the model processes shorter windows internally.
 
@@ -38,15 +54,20 @@ In a [follow-up test](https://taz33m.github.io/EEGazeML/#models/00/arithmetic/no
 
 **Baseline always came first.** A [timing check](docs/timing.md) found that the signal changed systematically during the arithmetic minute. We cannot separate the task from all effects of order or infer a person’s level of attention. The [comparison report](docs/comparison.md) includes uncertainty, shuffled labels and all four follow-up tests.
 
-## Inspect the original classifier
+Removing overall scale gained three correct decisions in EEGMat. That gain did not repeat on Shin B, where unit-trace covariance got 938 of 1,740 trials right, compared with 957 for full covariance.
 
-[Subject 00](https://taz33m.github.io/EEGazeML/#record/00/arithmetic) illustrates the difference between ordering and classification. The five-band score rose from 26.40% to 43.56%. Both scores stayed below the 50% cutoff, so the classifier missed the arithmetic minute.
+</details>
+
+<details>
+<summary><strong>Trace viewer and decision threshold</strong></summary>
 
 [![Subject 00 with 19 EEG traces, the two predictions, and a scatter plot of all 36 paired scores](docs/recordings.png)](https://taz33m.github.io/EEGazeML/#record/00/arithmetic)
 
 Select a trace to enlarge it. Turn on **Overlay pair** to compare one electrode across conditions. In [Results](https://taz33m.github.io/EEGazeML/#results), change the cutoff to see which decisions flip. The ordering within each pair stays fixed.
 
-## Replay the five-band decisions
+</details>
+
+## Replay the results
 
 From the repository root, use Python 3.10 or newer. These commands work offline with the standard library.
 
@@ -61,7 +82,10 @@ python3 -m src.build_site --reader-only
 
 Open `dist/index.html` directly or choose **Offline HTML** on the live site. The file contains the measurements and eight-second display previews. Replaying the decisions does not regenerate these signals or refit the models.
 
-## Refit the comparison offline
+The [film](https://taz33m.github.io/EEGazeML/film/) includes chapter links, captions and a transcript. The MP4 is a separate [download](https://taz33m.github.io/EEGazeML/film/EEGazeML.mp4). It stays outside the portable study file.
+
+<details>
+<summary><strong>Refit the comparison offline</strong></summary>
 
 Use Python 3.12 with the project dependencies. The [saved study](study/) contains the measurements needed for the classifier fits. The [CBraMod feature dot products](experiments/cbramod/gram.json) let you refit the ridge heads without PyTorch or a checkpoint.
 
@@ -75,7 +99,10 @@ python -m src.timing
 
 To regenerate all 999 label swaps, use `python -m src.compare --output results/comparison.json` with a fresh filename. See the [reproduction guide](docs/comparison.md#reproduce-the-comparison) for raw signal processing and the encoder.
 
-## Rebuild from the original recordings
+</details>
+
+<details>
+<summary><strong>Rebuild from the original recordings</strong></summary>
 
 With the same environment active, rebuild the original spectral study.
 
@@ -89,7 +116,10 @@ The download is about 193 MiB. Each EDF must match its [pinned checksum](study/S
 
 To reproduce the [second study](experiments/shin/protocol.md#reproduce), install the optional Zarr dependency, download the 87 arithmetic sessions and run the separate experiment. The [published counts](experiments/shin/results.json) are available offline.
 
-## Run and test locally
+</details>
+
+<details>
+<summary><strong>Run and test locally</strong></summary>
 
 With the dependencies installed, `python -m src.dashboard.app` serves the [study](http://127.0.0.1:4230/) and a separate [simulator](http://127.0.0.1:4230/simulator/). The simulator lets you remove the effect from generated recordings and see what happens to the classifier. See the [simulator guide](docs/simulator.md) for repeatable experiments, the local API and evaluation of your own paired EDF files.
 
@@ -102,6 +132,8 @@ python tests/check_reader.py
 ```
 
 [CI](https://github.com/Taz33m/EEGazeML/actions/workflows/checks.yml) verifies the model and exercises the local server, standalone file and static site before publishing to Pages. The public site has no upload endpoint.
+
+</details>
 
 ## Data and attribution
 

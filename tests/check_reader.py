@@ -183,6 +183,17 @@ def main():
         if args.url:
             page = browser.new_page()
             inspect(page, args.url, 1280)
+            page.locator("#film").click()
+            expect(page.locator("#play")).to_be_visible()
+            expect(page.locator("#chapters button")).to_have_count(7)
+            expect(page.locator("video")).to_have_attribute("preload", "none")
+            expect(page.locator("track")).to_have_attribute("kind", "captions")
+            for width in (1280, 390, 320):
+                page.set_viewport_size({"width": width, "height": 860})
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            page.set_viewport_size({"width": 1280, "height": 860})
+            page.locator('.links a[href*="Fp1/Fp2"]').click()
+            expect(page.locator("#map-title")).to_be_visible()
             page.locator("#simulator").click()
             expect(page.locator("#prediction")).to_have_text("Baseline")
             page.locator('nav a[href="#evaluation"]').click()

@@ -11,10 +11,10 @@ from pathlib import Path
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from flask import Flask, Response, abort, jsonify, request
+from flask import Flask, Response, abort, jsonify, request, send_from_directory
 from werkzeug.exceptions import HTTPException
 
-from src.build_site import reader
+from src.build_site import FILM, reader
 from src.data_processing.synthetic_generator import CONDITIONS, EFFECTS
 from src.experiment import run_experiment
 from src.feature_extraction.brainwave_features import band_powers, spectrum
@@ -79,6 +79,13 @@ def study():
     return Response(
         html, mimetype="text/html", headers={"Content-Security-Policy": csp}
     )
+
+
+@app.get("/film/", defaults={"asset": "index.html"})
+@app.get("/film/<asset>")
+def film(asset):
+    mimetype = "text/vtt" if asset.endswith(".vtt") else None
+    return send_from_directory(FILM, asset, mimetype=mimetype)
 
 
 @app.get("/simulator/")
