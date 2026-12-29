@@ -51,3 +51,16 @@ The full covariance classifier assigned the same label to all 60 trials for 12 o
 Reserve the first arithmetic session from **every** participant for unsupervised calibration. Do not use its condition labels for alignment or score its trials. Compare unmodified covariance with a covariance-domain adaptation of [He and Wu’s Euclidean alignment](https://arxiv.org/abs/1808.05464). Compute R as the arithmetic mean of the first 20 trial matrices and transform each later matrix C to R⁻¹ᐟ² C R⁻¹ᐟ² using the symmetric inverse square root. Use no test-session observations to estimate R. The experiment assumes a complete, balanced calibration session.
 
 Use exactly the last two sessions in both arms, giving 40 decisions per person. Refit class means on the other 28 participants using the same two-stage geometric means. Report the paired change, resampling people as above, and the number of participants who received a single label for all 40 decisions. This addresses a different question from the calibration-free comparison.
+
+### Calibration results
+
+Both arms above used the same 1,160 trials. The aligned model requires an earlier recording from each person, including each held-out participant.
+
+| Method | Rest correct | Subtraction correct | Overall | People assigned only one label |
+| --- | ---: | ---: | ---: | ---: |
+| Full covariance | 329/580 | 299/580 | 628/1,160 (54.1%) | 14/29 |
+| First-session alignment | 335/580 | 330/580 | 665/1,160 (57.3%) | 3/29 |
+
+The paired change was +3.2 percentage points with a descriptive 95% participant interval of −0.3 to +6.9 points. Accuracy improved for 17 people, tied for four and fell for eight. Fewer constant predictions do not guarantee higher accuracy. We would need a new sample to confirm the gain.
+
+`run.py` computes both comparisons. The `calibration` section in [results.json](results.json) gives counts in the same order as the main study, with 20 trials per condition. In the [reader](https://taz33m.github.io/EEGazeML/#replication), download **Counts (CSV)** and use the columns beginning with `later_` for these two arms.

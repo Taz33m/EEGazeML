@@ -128,13 +128,8 @@ def fit(powers, matrices):
         raise ValueError("Expected the same balanced pairs of trial groups.")
     unit = matrices / matrices.trace(axis1=-2, axis2=-1)[..., None, None]
     variants = {"full": matrices, "normalized": unit}
-    # A person's training summaries depend only on that person's trials.
-    # class_means drops both summaries for the test subject at every fold.
-    means = {
-        name: np.array([[riemannian_mean(group) for group in pair] for pair in x])
-        for name, x in variants.items()
-    }
-    scores = {name: np.empty((n, classes, trials)) for name in ("bands", *variants)}
+    scores = {name: spatial_scores(x) for name, x in variants.items()}
+    scores["bands"] = np.empty((n, classes, trials))
     target = np.repeat([0, 1], trials)
     for i in range(n):
         regression = make_pipeline(StandardScaler(), LogisticRegression(C=1.0))
@@ -143,13 +138,43 @@ def fit(powers, matrices):
         scores["bands"][i] = regression.decision_function(
             powers[i].reshape(2 * trials, -1)
         ).reshape(2, trials)
-        for name, x in variants.items():
-            rest, task = class_means(means[name], i)
-            for j, group in enumerate(x[i]):
-                scores[name][i, j] = [
-                    distance(trial, rest) - distance(trial, task) for trial in group
-                ]
     return scores
+
+
+def spatial_scores(x):
+    # Only person-local summaries are cached. Both class summaries of the
+    # test participant are removed before fitting each pair of centroids.
+    means = np.array([[riemannian_mean(group) for group in pair] for pair in x])
+    scores = np.empty(x.shape[:3])
+    for i, pair in enumerate(x):
+        rest, task = class_means(means, i)
+        for j, group in enumerate(pair):
+            scores[i, j] = [
+                distance(trial, rest) - distance(trial, task) for trial in group
+            ]
+    return scores
+
+
+def align(calibration, later):
+    """Center later trials on one person's earlier, unlabeled training session."""
+    values, vectors = np.linalg.eigh(calibration.mean(axis=0))
+    if np.any(values <= 0):
+        raise ValueError("Expected a positive definite calibration reference.")
+    inverse = (vectors / np.sqrt(values)) @ vectors.T
+    transformed = inverse @ later @ inverse
+    return (transformed + transformed.swapaxes(-1, -2)) / 2
+
+
+def calibration_check(matrices):
+    # measurements() preserves session order in each class. Each session
+    # has exactly ten trials per class, verified by events().
+    previous = matrices[:, :, :10].reshape(len(matrices), 20, *matrices.shape[-2:])
+    later = matrices[:, :, 10:]
+    transformed = np.stack([align(c, x) for c, x in zip(previous, later, strict=True)])
+    return correct_counts(
+        {"unmodified": spatial_scores(later), "aligned": spatial_scores(transformed)},
+        20,
+    )
 
 
 def summarize(counts):
@@ -183,24 +208,30 @@ def summarize(counts):
     }
 
 
-def evaluate(root):
-    verify(root)
-    features, matrices = map(np.stack, zip(*measurements(root), strict=True))
-    scores = fit(features, matrices)
+def correct_counts(scores, trials):
     counts = {}
     for name, values in scores.items():
-        if values.shape != (29, 2, 30) or not np.isfinite(values).all():
+        if values.shape != (29, 2, trials) or not np.isfinite(values).all():
             raise ValueError(f"Invalid margins from {name}")
         counts[name] = (
             ((values > 0) == np.array([False, True])[None, :, None])
             .sum(axis=2)
             .tolist()
         )
+    return counts
+
+
+def evaluate(root):
+    verify(root)
+    features, matrices = map(np.stack, zip(*measurements(root), strict=True))
+    scores = fit(features, matrices)
+    counts = correct_counts(scores, 30)
     return {
         "source": "Shin et al. 2017, Experiment B, https://doi.org/10.82901/nemar.nm000268",
         "labels": list(LABELS),
         "counts": counts,
         "summary": summarize(counts),
+        "calibration": calibration_check(matrices),
     }
 
 
