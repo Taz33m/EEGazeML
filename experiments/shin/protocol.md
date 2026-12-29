@@ -43,3 +43,11 @@ The [downloader](fetch.py) selects the arithmetic sessions 1, 3 and 5 from the [
 The results file lists participants 1–29 in order, with correct counts for rest and subtraction in each row. The tests recompute the summary from those counts and exercise the fold isolation and preprocessing contracts using synthetic inputs. Rebuilding the measurements requires the separate data download.
 
 The data come from [Shin et al. (2017)](https://doi.org/10.1109/TNSRE.2016.2628057), [Experiment B on NEMAR](https://doi.org/10.82901/nemar.nm000268), GPL-3.0, [BIDS source revision](https://github.com/nemarDatasets/nm000268/tree/62bbd2505c0f875193bb6c5b8ecb1b2c5136085d). The repository contains evaluation code, hashes and derived counts. The signal files remain at the source.
+
+## Exploratory follow-up plan
+
+The full covariance classifier assigned the same label to all 60 trials for 12 of 29 participants. Can an earlier session provide an individual reference? We chose this test after inspecting the results above. It requires extra data from each new person.
+
+Reserve the first arithmetic session from **every** participant for unsupervised calibration. Do not use its condition labels for alignment or score its trials. Compare unmodified covariance with a covariance-domain adaptation of [He and Wu’s Euclidean alignment](https://arxiv.org/abs/1808.05464). Compute R as the arithmetic mean of the first 20 trial matrices and transform each later matrix C to R⁻¹ᐟ² C R⁻¹ᐟ² using the symmetric inverse square root. Use no test-session observations to estimate R. The experiment assumes a complete, balanced calibration session.
+
+Use exactly the last two sessions in both arms, giving 40 decisions per person. Refit class means on the other 28 participants using the same two-stage geometric means. Report the paired change, resampling people as above, and the number of participants who received a single label for all 40 decisions. This addresses a different question from the calibration-free comparison.
