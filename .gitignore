@@ -65,3 +65,9 @@ src/models/saved_models/*
 .env
 .env.local
 .env.*.local
+
+.venv/
+.pytest_cache/
+.ruff_cache/
+results/
+*.joblib

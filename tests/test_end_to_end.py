@@ -1,267 +1,205 @@
-"""
-End-to-end test for EEG mental state classifier.
-Tests the complete pipeline from data loading to classification.
-"""
+"""Exercise the real entry points using generated inputs and temporary directories."""
 
-import os
+import json
+import subprocess
 import sys
-import unittest
-import numpy as np
-import pandas as pd
-import matplotlib.pyplot as plt
-import seaborn as sns
 from pathlib import Path
-import joblib
-import logging
 
-# Configure logging
-logging.basicConfig(level=logging.INFO, 
-                    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
-logger = logging.getLogger(__name__)
+import mne
+import numpy as np
+import pytest
 
-# Add parent directory to path to allow imports
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from src.api.app import app
 from src.data_processing.data_loader import EEGDataLoader
 from src.data_processing.preprocessor import EEGPreprocessor
+from src.data_processing.synthetic_generator import SyntheticEEGGenerator
+from src.experiment import run_experiment
 from src.feature_extraction.brainwave_features import BrainwaveFeatureExtractor
-from src.models.classifier import MentalStateClassifier
+from src.run_pipeline import main
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
-class TestEndToEnd(unittest.TestCase):
-    """Test the complete EEG mental state classification pipeline."""
-    
-    @classmethod
-    def setUpClass(cls):
-        """Set up test fixtures that are reused across tests."""
-        # Set paths
-        cls.project_dir = Path(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-        cls.data_dir = cls.project_dir / "data" / "physionet.org" / "files" / "eegmat" / "1.0.0"
-        cls.models_dir = cls.project_dir / "src" / "models" / "saved_models"
-        cls.results_dir = cls.project_dir / "tests" / "results"
-        
-        # Create directories if they don't exist
-        cls.models_dir.mkdir(parents=True, exist_ok=True)
-        cls.results_dir.mkdir(parents=True, exist_ok=True)
-        
-        # Constants
-        cls.test_subject = "Subject01"  # Use consistent subject for testing
-        cls.model_path = cls.models_dir / "mental_state_classifier.joblib"
-        
-        logger.info(f"Using data directory: {cls.data_dir}")
-        
-        # Check if dataset exists
-        if not cls.data_dir.exists():
-            raise FileNotFoundError(f"Dataset directory not found: {cls.data_dir}")
-            
-        files = list(cls.data_dir.glob(f"{cls.test_subject}_*.edf"))
-        if not files:
-            raise FileNotFoundError(f"No data files found for {cls.test_subject}")
-            
-        logger.info(f"Found test files: {[f.name for f in files]}")
-    
-    def test_data_loading(self):
-        """Test data loading from EDF files."""
-        logger.info("Testing data loading...")
-        
-        # Initialize data loader
-        data_loader = EEGDataLoader(str(self.data_dir))
-        
-        # Check that subjects were discovered
-        self.assertTrue(len(data_loader.subjects) > 0, "No subjects discovered")
-        logger.info(f"Found {len(data_loader.subjects)} subjects")
-        
-        # Check that test subject exists
-        subject_id = self.test_subject.replace("Subject", "")
-        self.assertIn(subject_id, data_loader.subjects, f"Test subject {subject_id} not found")
-        
-        # Load data for arithmetic and baseline conditions
-        arithmetic_raw = data_loader.load_raw_data(subject_id, "arithmetic")
-        self.assertIsNotNone(arithmetic_raw, "Failed to load arithmetic data")
-        logger.info(f"Loaded arithmetic data: {len(arithmetic_raw.times)} samples, "
-                    f"{len(arithmetic_raw.ch_names)} channels")
-        
-        baseline_raw = data_loader.load_raw_data(subject_id, "baseline")
-        self.assertIsNotNone(baseline_raw, "Failed to load baseline data")
-        logger.info(f"Loaded baseline data: {len(baseline_raw.times)} samples, "
-                    f"{len(baseline_raw.ch_names)} channels")
-        
-        # Create epochs
-        epochs_dict = data_loader.create_epochs(subject_id, tmin=-0.2, tmax=0.5)
-        self.assertIsNotNone(epochs_dict, "Failed to create epochs")
-        logger.info(f"Created epochs for conditions: {list(epochs_dict.keys())}")
-    
-    def test_preprocessing(self):
-        """Test preprocessing of EEG data."""
-        logger.info("Testing preprocessing...")
-        
-        # Load raw data
-        data_loader = EEGDataLoader(str(self.data_dir))
-        subject_id = self.test_subject.replace("Subject", "")
-        raw = data_loader.load_raw_data(subject_id, "arithmetic")
-        self.assertIsNotNone(raw, "Failed to load raw data")
-        
-        # Initialize preprocessor
-        preprocessor = EEGPreprocessor()
-        
-        # Apply preprocessing
-        raw_processed = preprocessor.preprocess(raw, apply_notch=True, remove_artifacts=True)
-        self.assertIsNotNone(raw_processed, "Failed to preprocess data")
-        
-        # Check that preprocessing didn't remove all data
-        self.assertTrue(len(raw_processed.times) > 0, "Preprocessed data has no time points")
-        self.assertTrue(len(raw_processed.ch_names) > 0, "Preprocessed data has no channels")
-        
-        logger.info(f"Preprocessed data: {len(raw_processed.times)} samples, "
-                    f"{len(raw_processed.ch_names)} channels")
-    
-    def test_feature_extraction(self):
-        """Test feature extraction from EEG data."""
-        logger.info("Testing feature extraction...")
-        
-        # Load and preprocess data
-        data_loader = EEGDataLoader(str(self.data_dir))
-        subject_id = self.test_subject.replace("Subject", "")
-        raw = data_loader.load_raw_data(subject_id, "arithmetic")
-        self.assertIsNotNone(raw, "Failed to load raw data")
-        
-        preprocessor = EEGPreprocessor()
-        raw_processed = preprocessor.preprocess(raw, apply_notch=True, remove_artifacts=True)
-        self.assertIsNotNone(raw_processed, "Failed to preprocess data")
-        
-        # Initialize feature extractor
-        feature_extractor = BrainwaveFeatureExtractor(sfreq=raw.info['sfreq'])
-        
-        # Extract features
-        features_df = feature_extractor.extract_features(raw_processed)
-        self.assertIsNotNone(features_df, "Failed to extract features")
-        self.assertFalse(features_df.empty, "Feature DataFrame is empty")
-        
-        # Check that we have expected frequency band features
-        for band in ['delta', 'theta', 'alpha', 'beta', 'gamma']:
-            band_cols = [col for col in features_df.columns if f"{band}_power" in col]
-            self.assertTrue(len(band_cols) > 0, f"No {band} band features extracted")
-        
-        logger.info(f"Extracted {features_df.shape[1]} features from EEG data")
-        
-        # Save a sample of the features for later review
-        features_df.head().to_csv(self.results_dir / "sample_features.csv")
-    
-    def test_model_training(self):
-        """Test model training and evaluation."""
-        logger.info("Testing model training...")
-        
-        # Load and preprocess data for both conditions
-        data_loader = EEGDataLoader(str(self.data_dir))
-        subject_id = self.test_subject.replace("Subject", "")
-        
-        # Get raw data for both conditions
-        arithmetic_raw = data_loader.load_raw_data(subject_id, "arithmetic")
-        baseline_raw = data_loader.load_raw_data(subject_id, "baseline")
-        self.assertIsNotNone(arithmetic_raw, "Failed to load arithmetic data")
-        self.assertIsNotNone(baseline_raw, "Failed to load baseline data")
-        
-        # Preprocess both conditions
-        preprocessor = EEGPreprocessor()
-        arithmetic_processed = preprocessor.preprocess(arithmetic_raw)
-        baseline_processed = preprocessor.preprocess(baseline_raw)
-        
-        # Extract features
-        feature_extractor = BrainwaveFeatureExtractor(sfreq=arithmetic_raw.info['sfreq'])
-        arithmetic_features = feature_extractor.extract_features(arithmetic_processed)
-        baseline_features = feature_extractor.extract_features(baseline_processed)
-        
-        # Add labels: 1 for arithmetic (focused), 0 for baseline (relaxed)
-        arithmetic_features['label'] = 1
-        baseline_features['label'] = 0
-        
-        # Combine features
-        all_features = pd.concat([arithmetic_features, baseline_features], ignore_index=True)
-        
-        # Shuffle the data
-        all_features = all_features.sample(frac=1, random_state=42).reset_index(drop=True)
-        
-        # Split features and labels
-        X = all_features.drop('label', axis=1)
-        y = all_features['label']
-        
-        # Initialize and train classifier
-        classifier = MentalStateClassifier(model_type='svm', random_state=42)
-        
-        # Train and evaluate the model
-        metrics = classifier.train_and_evaluate(X, y, test_size=0.3)
-        
-        # Check performance metrics
-        self.assertGreater(metrics['accuracy'], 0.5, "Model accuracy is no better than random")
-        logger.info(f"Model performance: {metrics}")
-        
-        # Save the model
-        classifier.save_model(str(self.model_path))
-        self.assertTrue(os.path.exists(self.model_path), "Model was not saved")
-        logger.info(f"Model saved to {self.model_path}")
-        
-        # Create confusion matrix visualization
-        if hasattr(classifier, 'confusion_matrix'):
-            cm = classifier.confusion_matrix
-            plt.figure(figsize=(8, 6))
-            sns.heatmap(cm, annot=True, fmt='d', cmap='Blues', 
-                        xticklabels=['Relaxed', 'Focused'],
-                        yticklabels=['Relaxed', 'Focused'])
-            plt.xlabel('Predicted')
-            plt.ylabel('Actual')
-            plt.title('Confusion Matrix')
-            plt.tight_layout()
-            plt.savefig(self.results_dir / "confusion_matrix.png")
-    
-    def test_end_to_end_pipeline(self):
-        """Test the complete pipeline from data loading to prediction."""
-        logger.info("Testing end-to-end pipeline...")
-        
-        # Check if model exists, if not, train it
-        if not os.path.exists(self.model_path):
-            logger.info("Model not found, running training test first")
-            self.test_model_training()
-        
-        # Load the model
-        try:
-            model = joblib.load(self.model_path)
-            logger.info("Model loaded successfully")
-        except Exception as e:
-            self.fail(f"Failed to load model: {e}")
-        
-        # Load new data for prediction
-        data_loader = EEGDataLoader(str(self.data_dir))
-        # Use a different subject for testing predictions
-        test_subject = "Subject02"
-        subject_id = test_subject.replace("Subject", "")
-        
-        # Try both conditions to verify that we get different predictions
-        for condition, expected_label in [("arithmetic", 1), ("baseline", 0)]:
-            # Load and preprocess data
-            raw = data_loader.load_raw_data(subject_id, condition)
-            self.assertIsNotNone(raw, f"Failed to load {condition} data")
-            
-            preprocessor = EEGPreprocessor()
-            raw_processed = preprocessor.preprocess(raw)
-            
-            # Extract features
-            feature_extractor = BrainwaveFeatureExtractor(sfreq=raw.info['sfreq'])
-            features_df = feature_extractor.extract_features(raw_processed)
-            
-            # Make prediction
-            prediction = model.predict(features_df)[0]
-            probability = model.predict_proba(features_df)[0]
-            
-            logger.info(f"Condition: {condition} (expected {expected_label})")
-            logger.info(f"Prediction: {prediction}")
-            logger.info(f"Probability: relaxed={probability[0]:.4f}, focused={probability[1]:.4f}")
-            
-            # Check that the prediction is as expected
-            # Note: We use assertIn to allow for some flexibility, as the model might not be perfect
-            self.assertEqual(
-                prediction, expected_label,
-                f"Prediction for {condition} was incorrect"
+@pytest.fixture(scope="module")
+def client():
+    return app.test_client()
+
+
+def test_cli_api_and_reports_agree(tmp_path, client):
+    result = subprocess.run(
+        [sys.executable, str(ROOT / "src/run_pipeline.py"), "--output", str(tmp_path)],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "Simulated recordings only" in result.stdout
+    report = client.get("/model-info").json
+    assert report == json.loads((tmp_path / "report.json").read_text())
+    assert (
+        client.get("/predictions.csv").data
+        == (tmp_path / "predictions.csv").read_bytes()
+    )
+    assert client.get("/report.json").data == (tmp_path / "report.json").read_bytes()
+    assert {p.name for p in tmp_path.iterdir()} == {"report.json", "predictions.csv"}
+
+
+@pytest.mark.parametrize("effect", ["none", "standard", "strong"])
+def test_synthetic_prediction_and_spectrum(client, effect):
+    suffix = f"?effect={effect}"
+    report = client.get("/model-info" + suffix).json
+    assert report["effect"] == effect
+    assert report["source"] == "synthetic"
+    assert (
+        report["predictions"] == client.get("/report.json" + suffix).json["predictions"]
+    )
+    for row in report["predictions"][:2]:
+        body = {"subject_id": row["subject_id"], "condition": row["condition"]}
+        response = client.post("/predict" + suffix, json=body)
+        assert response.json == {"source": "synthetic", **row}
+        data = client.get("/signals/" + row["subject_id"] + suffix).json
+        recording = data["recordings"][row["condition"]]
+        assert np.shape(recording["traces_uv"]) == (21, 1024)
+        f = np.asarray(data["frequencies"])
+        for name, (start, end) in report["bands_hz"].items():
+            total = (
+                np.asarray(recording["mean_psd"])[(f >= start) & (f < end)].sum() * 0.5
             )
+            assert total == pytest.approx(row["power"][name])
+            per_channel = recording["band_power"][name]
+            assert len(per_channel) == len(report["channels"])
+            assert np.mean(per_channel) == pytest.approx(total)
 
 
-if __name__ == "__main__":
-    unittest.main()
+def test_dashboard_files_and_health(client):
+    assert client.get("/health").json == {"source": "synthetic", "status": "ok"}
+    with client.get("/") as response:
+        assert b"Signal explorer" in response.data
+    for file in ["dashboard.js", "plots.js", "style.css", "mark.svg"]:
+        with client.get("/static/" + file) as response:
+            assert response.status_code == 200
+
+
+def test_api_rejects_non_demo_inputs(client):
+    for suffix in ("?effect=weak", "?effect=none&effect=strong", "?model=abc"):
+        assert client.get("/model-info" + suffix).status_code == 400
+    training = client.get("/model-info").json["train_subjects"][0]
+    assert client.get("/signals/" + training).status_code == 404
+    assert (
+        client.post(
+            "/predict", json={"subject_id": training, "condition": "baseline"}
+        ).status_code
+        == 404
+    )
+    for body in [
+        [],
+        {},
+        {"subject_id": 4, "condition": "arithmetic"},
+        {"subject_id": "04", "condition": "other"},
+        {"subject_id": "04", "condition": "baseline", "model": "any"},
+    ]:
+        assert client.post("/predict", json=body).status_code == 400
+    assert client.post("/predict", data="{}").status_code == 415
+    assert (
+        client.post(
+            "/predict", data="x" * 2048, content_type="application/json"
+        ).status_code
+        == 413
+    )
+    assert client.post("/predict", data={"eeg_file": "demo.edf"}).status_code == 415
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--subjects", "1"],
+        ["--seed", "-1"],
+        ["--effect", "other"],
+        ["--edf-dir", "abc"],
+        ["--edf-layout", "eegmat"],
+        ["--edf-dir", "abc", "--edf-layout", "eegmat", "--effect", "none"],
+    ],
+)
+def test_cli_rejects_invalid_options(args, tmp_path):
+    with pytest.raises(SystemExit) as exc:
+        main([*args, "--output", str(tmp_path)])
+    assert exc.value.code == 2
+    assert not list(tmp_path.iterdir())
+
+
+def test_synthetic_edf_round_trip(tmp_path):
+    folder = tmp_path / "pairs"
+    generator = SyntheticEEGGenerator()
+    generator.generate_dataset(folder, n_subjects=4, conditions=["focused", "relaxed"])
+    loader = EEGDataLoader(folder)
+    assert loader.get_subject_list() == ["01", "02", "03", "04"]
+    assert loader.file_paths["01"]["baseline"].name == "Subject01_1.edf"
+    assert loader.file_paths["01"]["arithmetic"].name == "Subject01_2.edf"
+    legacy = EEGDataLoader(folder, layout="legacy-synthetic")
+    assert legacy.file_paths["01"]["arithmetic"].name == "Subject01_1.edf"
+    expected = SyntheticEEGGenerator().generate_pair()
+    for label in expected:
+        raw = loader.load_raw_data("01", label)
+        np.testing.assert_allclose(raw.get_data(), expected[label], atol=5e-9)
+        clean = EEGPreprocessor().preprocess(raw)
+        assert clean.get_data().shape == raw.get_data().shape
+        assert not np.array_equal(raw.get_data(), clean.get_data())
+        with pytest.raises(ValueError, match="EOG"):
+            EEGPreprocessor().preprocess(raw, remove_artifacts=True)
+
+    for epochs in loader.create_epochs("01").values():
+        assert epochs.get_data().shape == (4, 21, 256)
+        assert len(BrainwaveFeatureExtractor().extract_features(epochs)) == 4
+
+    actual = run_experiment(edf_dir=folder, layout="eegmat")
+    assert actual.report["source"] == "local-edf"
+    assert actual.signals == {}
+    original = run_experiment(subjects=4)
+    for edf, generated in zip(
+        actual.report["predictions"], original.report["predictions"], strict=True
+    ):
+        assert edf["subject_id"] == generated["subject_id"]
+        assert edf["power"] == pytest.approx(generated["power"], rel=0.001)
+
+    (folder / "Subject01_1.edf").unlink()
+    with pytest.raises(ValueError, match="No baseline"):
+        run_experiment(edf_dir=folder, layout="eegmat")
+
+
+@pytest.mark.parametrize(
+    "names",
+    [["Subject01_3.edf"], ["Subject01_1.edf", "Subject1_2.edf"], ["Subject1_1_1.edf"]],
+)
+def test_reject_ambiguous_edf_layout(tmp_path, names):
+    for name in names:
+        (tmp_path / name).touch()
+    with pytest.raises(ValueError):
+        EEGDataLoader(tmp_path)
+
+
+def test_event_epochs_have_exactly_two_seconds():
+    info = mne.create_info(["C3", "STI 014"], 128, ch_types=["eeg", "stim"])
+    samples = np.zeros((2, 512))
+    samples[1, 64:66] = 1
+    raw = mne.io.RawArray(samples, info, verbose=False)
+    epochs = EEGPreprocessor().epoch_data(raw)
+    assert epochs.get_data().shape == (1, 2, 256)
+    assert len(BrainwaveFeatureExtractor().extract_features(epochs)) == 1
+
+
+@pytest.mark.parametrize(
+    "rate,channels,duration,expected",
+    [
+        (128, ["C3", "F3"], 7, "at least 8 seconds"),
+        (128, ["F3", "C3"], 8, "channel order"),
+        (250, ["C3", "F3"], 8, "sampling rate"),
+    ],
+)
+def test_refuse_incompatible_recordings(tmp_path, rate, channels, duration, expected):
+    generator = SyntheticEEGGenerator()
+    values = generator.generate_pair()["baseline"][:2]
+    generator.save_to_edf(values, 128, ["C3", "F3"], tmp_path / "Subject01_1.edf")
+    second = SyntheticEEGGenerator(sfreq=rate).generate_pair(duration)["arithmetic"][:2]
+    generator.save_to_edf(second, rate, channels, tmp_path / "Subject01_2.edf")
+    with pytest.raises(ValueError, match=expected):
+        run_experiment(edf_dir=tmp_path, layout="eegmat")

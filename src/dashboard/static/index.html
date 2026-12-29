@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>EEGazeML · Signal explorer</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="icon" href="/static/mark.svg">
+  <script type="module" src="/static/dashboard.js"></script>
+</head>
+<body>
+  <header>
+    <div class="container header">
+      <a class="brand" href="#explore"><img alt="" src="/static/mark.svg" width="30" height="30">EEGazeML</a>
+      <nav aria-label="Views">
+        <a href="#explore">Explorer</a>
+        <a href="#evaluation">Evaluation</a>
+      </nav>
+      <span class="badge">Synthetic data</span>
+      <button id="methods" class="quiet">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></svg>
+        Method
+      </button>
+    </div>
+  </header>
+  <main class="container">
+    <div class="title-row">
+      <div>
+        <h1 id="heading">Signal explorer</h1>
+        <p id="summary">Training on simulated recordings…</p>
+      </div>
+      <div class="actions">
+        <label class="select-wrap">
+          <span>Effect</span>
+          <select id="effect" aria-label="Simulated condition effect">
+            <option value="none">None</option>
+            <option value="standard" selected>Standard</option>
+            <option value="strong">Strong</option>
+          </select>
+        </label>
+        <a class="button primary" id="csv" href="/predictions.csv" download>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
+          Export CSV
+        </a>
+      </div>
+    </div>
+    <p id="status" role="status"></p>
+    <div id="error" role="alert" hidden>Couldn’t load the experiment. <button id="retry">Retry</button></div>
+    <div id="explore" class="grid" hidden>
+      <section class="card trace-panel" aria-label="Held-out recording">
+        <div class="row controls">
+          <div class="group">
+            <button id="previous" aria-label="Previous subject"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+            <select id="subject" aria-label="Held-out subject"></select>
+            <button id="next" aria-label="Next subject"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+          </div>
+          <div class="segmented" aria-label="Recording" role="group">
+            <button data-condition="baseline" aria-pressed="true">Baseline</button>
+            <button data-condition="arithmetic" aria-pressed="false">Arithmetic</button>
+          </div>
+        </div>
+        <div class="plot" id="trace">
+          <canvas role="img" aria-label="Simulated EEG traces over time in microvolts"></canvas>
+          <output hidden></output>
+        </div>
+        <div class="row trace-tools">
+          <select id="channels" aria-label="Channels to display">
+            <option>Left</option><option>Right</option><option>Central &amp; refs</option><option>Temporal</option>
+          </select>
+          <div class="window">
+            <input id="start" type="range" min="0" max="4" step=".25" value="0" aria-label="Start time in seconds">
+            <div class="segmented" aria-label="Visible time window" role="group">
+              <button data-seconds="2" aria-pressed="false">2 s</button>
+              <button data-seconds="4" aria-pressed="true">4 s</button>
+              <button data-seconds="8" aria-pressed="false">8 s</button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="card prediction" aria-live="polite">
+        <div class="row"><h2>Model prediction</h2><span id="match" class="badge"></span></div>
+        <strong id="prediction"></strong>
+        <div class="row numbers"><span id="baseline-score"></span><span id="task-score"></span></div>
+        <div class="score"><div id="baseline-bar"></div></div>
+        <div class="rule"></div>
+        <div class="row"><h2>Score contributions</h2><small>Log odds</small></div>
+        <div id="contributions"></div>
+        <div class="row axis"><span>← Baseline</span><span>Arithmetic →</span></div>
+      </section>
+      <section class="card">
+        <div class="row">
+          <h2>Power spectrum</h2>
+          <div class="legend"><span>Baseline</span><span>Arithmetic</span></div>
+        </div>
+        <p>Mean across all channels · µV²/Hz</p>
+        <div class="plot" id="spectrum">
+          <canvas role="img" aria-label="Mean power density by frequency for both recordings"></canvas>
+          <output hidden></output>
+        </div>
+      </section>
+      <section class="card">
+        <div class="row"><h2>Band power</h2>
+          <button id="open-map" class="map-link">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="9" r=".8"/><circle cx="15" cy="9" r=".8"/><circle cx="12" cy="15" r=".8"/></svg>
+            Channel map
+          </button>
+        </div>
+        <p>Mean across all channels · µV²</p>
+        <table id="power">
+          <thead><tr><th>Band</th><th>Baseline</th><th>Arithmetic</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </section>
+    </div>
+    <div id="evaluation" hidden>
+      <div class="grid">
+        <section class="card">
+          <div class="row"><h2>Held-out performance</h2><a id="json" class="button" href="/report.json" download>Save report</a></div>
+          <div class="stats">
+            <div>Accuracy<strong id="accuracy"></strong></div>
+            <div>Majority rule<strong id="majority"></strong></div>
+            <div>Macro F1<strong id="f1"></strong></div>
+          </div>
+          <p id="evaluation-note"></p>
+        </section>
+        <section class="card">
+          <h2>Confusion matrix</h2>
+          <p>Choose a count to filter recordings.</p>
+          <table id="matrix">
+            <thead><tr><th>Actual ↓</th><th>Pred. baseline</th><th>Pred. arith.</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </section>
+      </div>
+      <section class="card results">
+        <div class="row">
+          <h2>Test recordings <small id="count"></small></h2>
+          <select id="filter" aria-label="Filter recordings">
+            <option value="all">All recordings</option>
+            <option value="wrong">Errors only</option>
+            <option value="00">Baseline → baseline</option>
+            <option value="01">Baseline → arithmetic</option>
+            <option value="10">Arithmetic → baseline</option>
+            <option value="11">Arithmetic → arithmetic</option>
+          </select>
+        </div>
+        <table>
+          <thead><tr><th>Subject</th><th>Actual</th><th>Predicted</th><th>Task score</th><th>Signal</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </section>
+    </div>
+    <footer>
+      <span>Simulated signals only. Performance on human recordings is unknown.</span>
+      <span>Logistic regression · Seed 42</span>
+    </footer>
+  </main>
+  <dialog id="map" aria-labelledby="map-title">
+    <div class="row"><h2 id="map-title">Channel power</h2><form method="dialog"><button>Close</button></form></div>
+    <div class="row map-tools">
+      <select id="map-band" aria-label="Frequency band"></select>
+      <select id="map-channel" aria-label="Channel"></select>
+    </div>
+    <div class="maps">
+      <div><h3>Baseline</h3><output id="map-baseline-value"></output><div id="map-baseline"></div></div>
+      <div><h3>Arithmetic</h3><output id="map-arithmetic-value"></output><div id="map-arithmetic"></div></div>
+    </div>
+    <div class="map-scale"><span>0 µV²</span><span></span><span id="map-max"></span></div>
+    <p id="map-info"></p>
+  </dialog>
+  <dialog id="guide" aria-labelledby="guide-title">
+    <div class="row"><h2 id="guide-title">How the experiment works</h2><form method="dialog"><button>Close</button></form></div>
+    <h3>Change the simulated effect</h3>
+    <p>Each simulated subject has a baseline and an arithmetic recording. Increasing the effect boosts beta and reduces alpha in the arithmetic recording relative to baseline on average. Select None to remove this difference. Noise and subject variation remain.</p>
+    <h3>Inspect a recording</h3>
+    <p>Changing the visible channels or time window only changes the trace view. The model always uses all 8 seconds and all 21 channels. The spectrum compares both recordings using overlapping 2-second Welch windows.</p>
+    <h3>Read the scores</h3>
+    <p>Logistic regression uses standardized log power in five bands. A bar to the right raises the arithmetic score. Add the five contributions and the intercept (<span id="intercept"></span>) to obtain the arithmetic log odds. Scores are uncalibrated.</p>
+    <h3>Check the held-out subjects</h3>
+    <p>The model and scaler use 36 simulated subjects. Evaluation covers 12 different subjects, with both recordings kept together. The majority rule always picks baseline to break the training tie. This split tests the generator and pipeline only.</p>
+    <a class="button primary" href="#evaluation" id="go-evaluation">Review evaluation →</a>
+  </dialog>
+</body>
+</html>

@@ -1,179 +1,149 @@
-"""
-API server for EEG mental state classifier.
-Provides endpoints for EEG data processing and mental state prediction.
-"""
+"""Local, synthetic-only HTTP interface shared with the signal explorer."""
 
+import argparse
 import os
-import numpy as np
-import pandas as pd
-from flask import Flask, request, jsonify
-from flask_restful import Api, Resource
-import mne
-import tempfile
-import joblib
-from dotenv import load_dotenv
-import logging
 import sys
-import json
+from functools import lru_cache
+from pathlib import Path
 
-# Add parent directory to path to allow imports
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from data_processing.preprocessor import EEGPreprocessor
-from feature_extraction.brainwave_features import BrainwaveFeatureExtractor
-from models.classifier import MentalStateClassifier
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-# Configure logging
-logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
-logger = logging.getLogger(__name__)
+from flask import Flask, Response, abort, jsonify, request
+from werkzeug.exceptions import HTTPException
 
-# Load environment variables
-load_dotenv()
+from src.data_processing.synthetic_generator import CONDITIONS, EFFECTS
+from src.experiment import run_experiment
+from src.feature_extraction.brainwave_features import band_powers, spectrum
 
-# Initialize Flask app
-app = Flask(__name__)
-api = Api(app)
-
-# Get model path from environment or use default
-MODEL_PATH = os.getenv("MODEL_PATH", "../models/saved_models/mental_state_classifier.joblib")
-
-# Load the model (will be lazy-loaded when needed)
-_model = None
+STATIC = Path(__file__).resolve().parents[1] / "dashboard" / "static"
+app = Flask(__name__, static_folder=str(STATIC), static_url_path="/static")
+app.config["MAX_CONTENT_LENGTH"] = 1024
+app.json.sort_keys = False
 
 
-def get_model():
-    """Lazy-load the pre-trained model."""
-    global _model
-    if _model is None:
-        try:
-            _model = joblib.load(MODEL_PATH)
-            logger.info(f"Model loaded from {MODEL_PATH}")
-        except Exception as e:
-            logger.error(f"Error loading model: {e}")
-            _model = None
-    return _model
+@lru_cache(maxsize=len(EFFECTS))
+def _demo(effect):
+    return run_experiment(effect=effect)
 
 
-class HealthCheck(Resource):
-    """Health check endpoint to verify API is running."""
-    
-    def get(self):
-        return {"status": "ok", "message": "API is running"}
+def experiment():
+    effect = request.args.get("effect", "standard")
+    if (
+        effect not in EFFECTS
+        or set(request.args) - {"effect"}
+        or len(request.args.getlist("effect")) > 1
+    ):
+        abort(400, "Choose a single effect: none, standard or strong.")
+    return _demo(effect)
 
 
-class PredictMentalState(Resource):
-    """Predict mental state from uploaded EEG data."""
-    
-    def post(self):
-        """
-        Process EEG data and return predicted mental state.
-        Expects EEG data file in EDF format.
-        """
-        if 'eeg_file' not in request.files:
-            return {"error": "No EEG file provided"}, 400
-            
-        file = request.files['eeg_file']
-        if file.filename == '':
-            return {"error": "No file selected"}, 400
-            
-        # Save the uploaded file to a temporary file
-        try:
-            with tempfile.NamedTemporaryFile(suffix='.edf', delete=False) as temp:
-                temp_name = temp.name
-                file.save(temp_name)
-                
-            # Load the EEG data
-            try:
-                raw = mne.io.read_raw_edf(temp_name, preload=True)
-            except Exception as e:
-                logger.error(f"Error reading EEG file: {e}")
-                return {"error": f"Error reading EEG file: {str(e)}"}, 400
-                
-            # Preprocess the data
-            preprocessor = EEGPreprocessor()
-            try:
-                raw_processed = preprocessor.preprocess(raw)
-            except Exception as e:
-                logger.error(f"Error preprocessing EEG data: {e}")
-                return {"error": f"Error preprocessing EEG data: {str(e)}"}, 500
-                
-            # Extract features
-            feature_extractor = BrainwaveFeatureExtractor(sfreq=raw.info['sfreq'])
-            try:
-                features_df = feature_extractor.extract_features(raw_processed)
-            except Exception as e:
-                logger.error(f"Error extracting features: {e}")
-                return {"error": f"Error extracting features: {str(e)}"}, 500
-                
-            # Load the model
-            model = get_model()
-            if model is None:
-                return {"error": "Model not available"}, 503
-                
-            # Make prediction
-            try:
-                prediction_result = model.predict(features_df)
-                prediction_proba = model.predict_proba(features_df)
-                
-                # Map prediction to mental state labels
-                state_labels = {0: "relaxed", 1: "focused"}
-                predicted_state = state_labels.get(prediction_result[0], "unknown")
-                
-                # Format probabilities
-                probabilities = {
-                    "relaxed": float(prediction_proba[0][0]),
-                    "focused": float(prediction_proba[0][1])
-                }
-                
-                return {
-                    "predicted_state": predicted_state,
-                    "confidence": float(max(prediction_proba[0])),
-                    "probabilities": probabilities,
-                    "features": features_df.to_dict(orient="records")[0]
-                }
-            except Exception as e:
-                logger.error(f"Error making prediction: {e}")
-                return {"error": f"Error making prediction: {str(e)}"}, 500
-        finally:
-            # Clean up the temporary file
-            if 'temp_name' in locals():
-                try:
-                    os.unlink(temp_name)
-                except:
-                    pass
+@app.after_request
+def local_assets(response):
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'"
+    )
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
-class ModelInfo(Resource):
-    """Get information about the loaded model."""
-    
-    def get(self):
-        model = get_model()
-        if model is None:
-            return {"error": "Model not available"}, 503
-            
-        try:
-            return {
-                "model_type": model.model_type,
-                "feature_count": model.feature_names_in_.size if hasattr(model, "feature_names_in_") else "unknown",
-                "performance": {
-                    "accuracy": model.metrics.get("accuracy", "unknown"),
-                    "f1_score": model.metrics.get("f1", "unknown"),
-                    "precision": model.metrics.get("precision", "unknown"),
-                    "recall": model.metrics.get("recall", "unknown")
-                } if hasattr(model, "metrics") else "unknown"
-            }
-        except Exception as e:
-            logger.error(f"Error retrieving model info: {e}")
-            return {"error": f"Error retrieving model info: {str(e)}"}, 500
+@app.errorhandler(HTTPException)
+def client_error(error):
+    return jsonify(error=error.description), error.code
 
 
-# Register API endpoints
-api.add_resource(HealthCheck, '/health')
-api.add_resource(PredictMentalState, '/predict')
-api.add_resource(ModelInfo, '/model-info')
+@app.get("/")
+def dashboard():
+    return app.send_static_file("index.html")
 
 
-if __name__ == '__main__':
-    # Run the Flask app
-    port = int(os.getenv("PORT", 5000))
-    debug = os.getenv("DEBUG", "False").lower() == "true"
-    app.run(host='0.0.0.0', port=port, debug=debug)
+@app.get("/health")
+def health():
+    return {"status": "ok", "source": "synthetic"}
+
+
+@app.get("/model-info")
+def model_info():
+    return experiment().report
+
+
+@app.post("/predict")
+def predict():
+    """Look up a held-out prediction. No uploads, user features or model files."""
+    if request.mimetype != "application/json":
+        abort(415, "This demo accepts a JSON subject_id and condition only.")
+    body = request.get_json()
+    if (
+        not isinstance(body, dict)
+        or set(body) != {"subject_id", "condition"}
+        or not isinstance(body["subject_id"], str)
+        or body["condition"] not in CONDITIONS
+    ):
+        abort(
+            400,
+            'Use {"subject_id":"04","condition":"baseline"} or condition "arithmetic".',
+        )
+    for row in experiment().report["predictions"]:
+        if (
+            row["subject_id"] == body["subject_id"]
+            and row["condition"] == body["condition"]
+        ):
+            return {"source": "synthetic", **row}
+    abort(404, "Select a simulated subject from test_subjects in /model-info.")
+
+
+@app.get("/signals/<subject_id>")
+def signals(subject_id):
+    demo = experiment()
+    if subject_id not in demo.signals:
+        abort(404, "Unknown held-out subject.")
+    data = {}
+    for condition, values in demo.signals[subject_id].items():
+        frequencies, density = spectrum(values, demo.report["sample_rate_hz"])
+        valid = (frequencies >= 0.5) & (frequencies < 45)
+        data[condition] = {
+            "band_power": {
+                name: power.tolist()
+                for name, power in band_powers(frequencies, density).items()
+            },
+            "traces_uv": (values * 1e6).round(3).tolist(),
+            "mean_psd": density[:, valid].mean(axis=0).tolist(),
+        }
+    return {
+        "source": "synthetic",
+        "subject_id": subject_id,
+        "frequencies": frequencies[valid].tolist(),
+        "recordings": data,
+    }
+
+
+@app.get("/predictions.csv")
+def download_csv():
+    return Response(
+        experiment().predictions_csv(),
+        mimetype="text/csv",
+        headers={
+            "Content-Disposition": "attachment; filename=synthetic-predictions.csv"
+        },
+    )
+
+
+@app.get("/report.json")
+def download_report():
+    return Response(
+        experiment().report_json(),
+        mimetype="application/json",
+        headers={"Content-Disposition": "attachment; filename=synthetic-report.json"},
+    )
+
+
+def main(default_port=4230):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--port", type=int, default=os.environ.get("PORT", default_port)
+    )
+    app.run(host="127.0.0.1", port=parser.parse_args().port, debug=False)
+
+
+if __name__ == "__main__":
+    main(default_port=5000)
