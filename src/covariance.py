@@ -25,7 +25,6 @@ from src.study import (
 
 REPORT = Path(__file__).resolve().parents[1] / "study" / "covariance.json"
 EPOCH_SECONDS = 2
-FILTER = signal.butter(4, [4, 40], btype="bandpass", fs=SFREQ, output="sos")
 TRIANGLE = np.triu_indices(len(CHANNELS))
 ATTRIBUTION = (
     "Contains information from EEG During Mental Arithmetic Tasks 1.0.0 "
@@ -55,9 +54,15 @@ def window_covariances(minute):
         raise ValueError(
             "Expected 19 channels of finite 500 Hz samples for one minute."
         )
-    blocks = minute.reshape(len(CHANNELS), -1, SFREQ * EPOCH_SECONDS).transpose(1, 0, 2)
+    return two_second_covariances(minute, SFREQ)
+
+
+def two_second_covariances(volts, rate):
+    """Use the same window recipe across study durations and sampling rates."""
+    sos = signal.butter(4, [4, 40], btype="bandpass", fs=rate, output="sos")
+    blocks = volts.reshape(len(volts), -1, rate * EPOCH_SECONDS).transpose(1, 0, 2)
     # Each channel/window is filtered independently along its own time axis.
-    filtered = signal.sosfiltfilt(FILTER, blocks * 1e6, axis=-1)
+    filtered = signal.sosfiltfilt(sos, blocks * 1e6, axis=-1)
     return np.stack([oas(block.T)[0] for block in filtered])
 
 
