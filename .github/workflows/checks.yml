@@ -33,7 +33,9 @@ jobs:
           curl -fsS --retry 8 --retry-connrefused --retry-delay 1 http://127.0.0.1:4230/health
           python tests/check_dashboard.py --port 4230
       - name: Verify the published folds independently
-        run: python -I -S replay.py
+        run: |
+          python -I -S replay.py
+          python -m src.compare
       - name: Build and test the static site, including offline replay
         run: |
           python -m src.build_site
