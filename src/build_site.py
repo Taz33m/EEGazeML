@@ -31,10 +31,39 @@ def reader():
             ("baseline", "arithmetic")[i % 2],
         ):
             raise ValueError("Preview order and report order differ.")
+    comparison = json.loads((dataset / "comparison.json").read_text(encoding="utf-8"))
+    if comparison["records"] != [
+        [r["subject_id"], r["condition"]] for r in study["predictions"]
+    ]:
+        raise ValueError("The study and model comparison use different recordings.")
+    spatial = json.loads((dataset / "covariance.json").read_text(encoding="utf-8"))
+    if spatial["channels"] != study["channels"]:
+        raise ValueError("The covariance and study channels differ.")
+    comparison["triangles"] = spatial["minute_covariances"]
+    timing = json.loads((dataset / "timing.json").read_text(encoding="utf-8"))
+    comparison["timing"] = {
+        key: [r["margin"] for r in task["predictions"]]
+        for key, task in timing["tasks"].items()
+    }
+    comparison = json.dumps(comparison, separators=(",", ":"), allow_nan=False)
     template = (READER / "index.html").read_text(encoding="utf-8")
     for tag, text in [
-        ("STYLE", (READER / "reader.css").read_text(encoding="utf-8")),
-        ("SCRIPT", (READER / "reader.js").read_text(encoding="utf-8")),
+        ("COMPARE", (READER / "compare.html").read_text(encoding="utf-8")),
+        ("MODELS", comparison.replace("<", r"\u003c")),
+        (
+            "STYLE",
+            "\n".join(
+                (READER / name).read_text(encoding="utf-8")
+                for name in ("reader.css", "compare.css")
+            ),
+        ),
+        (
+            "SCRIPT",
+            "\n".join(
+                (READER / name).read_text(encoding="utf-8")
+                for name in ("compare.js", "reader.js")
+            ),
+        ),
         ("SAMPLES", base64.b64encode(previews).decode("ascii")),
         ("DATA", report.replace("<", r"\u003c")),
     ]:

@@ -77,7 +77,70 @@ def inspect(page, url, width):
     el('nav a[href="#method"]').click()
     expect(el("#story")).to_contain_text("43.56%")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    compare_models(page)
     assert not errors, errors
+
+
+def compare_models(page):
+    el = page.locator
+    page.evaluate("location.hash = '#models/00/arithmetic/mdm'")
+    expect(el("#models-table tr")).to_have_count(6)
+    expect(el("#changes tbody a")).to_have_count(72)
+    expect(el('#changes [data-outcome="fixed"]')).to_have_count(18)
+    expect(el('#changes [data-outcome="lost"]')).to_have_count(9)
+    expect(el("#why-case")).to_contain_text("4.8019")
+    expect(el("#case-diff")).to_contain_text("corrects")
+    expect(el("#pair-stats tr").first).to_contain_text("0.942")
+    expect(el("#pair-stats tr").nth(1)).to_contain_text("0.750")
+    el("#inspect-pair").click()
+    expect(el("#map-title")).to_be_focused()
+    canvas = el("#map-arithmetic")
+    size = canvas.bounding_box()["width"]
+    canvas.click(position={"x": size * 20.5 / 21, "y": size * 19.5 / 21})
+    expect(el("#pair-label")).to_have_text("O1 × O2")
+    el("#map-col").select_option(label="O1")
+    expect(el("#pair-stats tr").first.locator("td").last).to_have_text("1.000")
+    page.reload()
+    expect(el("#pair-label")).to_have_text("O1 × O1")
+    el("#jump-loss").click()
+    selected = el("#changes a[aria-current]")
+    expect(selected).to_have_attribute("data-outcome", "lost")
+    selection = el("#case-name").text_content()
+    el("#see-record").click()
+    expect(el("#record-view")).to_be_visible()
+    expect(el("#number")).to_have_text(selection.split()[1])
+    el("#compare-record").click()
+    expect(el("#case-name")).to_have_text(selection)
+    el("#jump-fix").click()
+    expect(selected).to_have_attribute("data-outcome", "fixed")
+    el("#models-table").get_by_text("Electrode power", exact=True).click()
+    expect(el("#why-case button")).to_have_count(95)
+    first = el("#why-case button").first
+    first.click()
+    expect(el("#term-detail")).to_have_text(first.get_attribute("aria-label"))
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    el("#models-table").get_by_text("Three votes", exact=True).click()
+    expect(el("#why-case li")).to_have_count(3)
+    el("#follow-up summary").click()
+    el("#variants-table").get_by_text("Unit trace", exact=True).click()
+    expect(el("#why-heading")).to_have_text("Unit trace")
+    page.reload()
+    expect(el("#variants-table tr[data-current]")).to_contain_text("57/72")
+    el("#controls summary").click()
+    expect(el("#timing tr")).to_have_count(4)
+    expect(el("#timing tr").last).to_contain_text("34/36")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    with page.expect_download() as event:
+        el("#download-methods").click()
+    with Path(event.value.path()).open() as f:
+        decisions = list(csv.DictReader(f))
+    assert len(decisions) == 720
+    models = json.loads((ROOT / "study/comparison.json").read_text())["models"]
+    for model in models.values():
+        rows = [r for r in decisions if r["method"] == model["name"]]
+        assert len(rows) == 72
+        assert sum(r["correct"] == "true" for r in rows) == model["correct"]
+        assert [float(r["margin"]) for r in rows] == model["margins"]
 
 
 def main():

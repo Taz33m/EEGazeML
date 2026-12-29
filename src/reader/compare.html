@@ -1,0 +1,94 @@
+<section id="models-view" hidden>
+  <div class="section-title">
+    <h2>Same 72 recordings, different models</h2>
+    <a id="download-methods" download="EEGMat-comparison.csv">All decisions (CSV)</a>
+  </div>
+  <p>Each test holds out one person and both of their recordings. Select a model to see what changed from the original five-band prediction.</p>
+  <div class="scroll">
+    <table class="standings">
+      <thead><tr><th>Method</th><th>Correct</th><th>Accuracy</th><th>F1</th><th>Both right</th><th>Fixed</th><th>Lost</th><th>Change (pp)</th><th>95% interval (pp)</th></tr></thead>
+      <tbody id="models-table"></tbody>
+    </table>
+  </div>
+  <p class="caption">F1 averages both classes. “Both right” counts people. Change is in percentage points versus five bands. Intervals resample people with their predictions held fixed.</p>
+  <details id="follow-up">
+    <summary>Follow-up tests · what happens when we change the covariance matrix?</summary>
+    <p>We ran these checks after seeing the results above. They reuse all 36 participants. A higher score here needs confirmation in a new study.</p>
+    <div class="scroll">
+      <table class="standings">
+        <thead><tr><th>Exploratory method</th><th>Correct</th><th>Accuracy</th><th>F1</th><th>Both right</th><th>Fixed</th><th>Lost</th><th>Change (pp)</th><th>95% interval (pp)</th></tr></thead>
+        <tbody id="variants-table"></tbody>
+      </table>
+    </div>
+  </details>
+
+  <section id="ledger">
+    <div class="section-title">
+      <h2 id="contrast"></h2>
+      <span class="options"><button id="jump-fix" class="link">Next correction</button><button id="jump-loss" class="link">Next loss</button></span>
+    </div>
+    <p id="recipe"></p>
+    <p id="uncertainty" class="caption"></p>
+    <div id="changes"></div>
+    <p class="caption">+ corrected an error &nbsp; / &nbsp; − lost a correct call &nbsp; / &nbsp; · both right &nbsp; / &nbsp; × both wrong. Each column is one subject.</p>
+  </section>
+
+  <div class="columns inspect-models">
+    <div class="mainpane">
+      <div class="section-title"><h2 id="case-name" tabindex="-1"></h2><a id="see-record">Inspect traces →</a></div>
+      <p id="case-diff" aria-live="polite"></p>
+      <table class="case-decisions">
+        <thead><tr><th>Method</th><th>Prediction</th><th>Hit</th><th>Margin</th></tr></thead>
+        <tbody id="case-models"></tbody>
+      </table>
+      <p class="caption">Positive margins predict arithmetic. Each method has its own scale. Compare decisions across rows.</p>
+    </div>
+    <aside class="side">
+      <div class="section-title"><h2 id="why-heading"></h2><button class="link" id="share-compare">Copy link</button></div>
+      <div id="why-case"></div>
+    </aside>
+  </div>
+  <section id="spatial">
+    <div class="section-title">
+      <h2 id="map-title" tabindex="-1"></h2>
+      <div class="options">
+        <button class="link" id="share-pair">Copy pair link</button>
+        <label>Row <select id="map-row"></select></label>
+        <label>Column <select id="map-col"></select></label>
+      </div>
+    </div>
+    <div class="maps">
+      <div>
+        <h3>Baseline <span id="value-baseline"></span></h3>
+        <canvas id="map-baseline" width="1000" height="1000" role="img" aria-label="Baseline correlation matrix. Use the row and column menus to read any value."></canvas>
+      </div>
+      <div>
+        <h3>Arithmetic <span id="value-arithmetic"></span></h3>
+        <canvas id="map-arithmetic" width="1000" height="1000" role="img" aria-label="Arithmetic correlation matrix. Use the row and column menus to read any value."></canvas>
+      </div>
+      <div class="map-info">
+        <h3 id="pair-label"></h3>
+        <table>
+          <thead><tr><th>Minute</th><th>Covariance (µV²)</th><th>Correlation</th></tr></thead>
+          <tbody id="pair-stats" aria-live="polite"></tbody>
+        </table>
+        <p>Pick a square in either matrix to compare the same electrodes across the two minutes. The diagonal shows each electrode paired with itself.</p>
+        <p>Both maps show correlations derived from each minute’s covariance matrix. White is −1, gray is 0 and black is +1. The classifier uses the full covariance matrix, including the scale of each electrode.</p>
+        <p class="caption">Each prediction uses one recording. The two minutes appear together here for inspection.</p>
+      </div>
+    </div>
+  </section>
+  <details id="controls">
+    <summary>Shuffled labels, timing checks and limitations</summary>
+    <p id="randomization"></p>
+    <h3>Does the signal change with time?</h3>
+    <p>Each row below fits its own covariance model. The first two predict the task from a half-minute. The other two predict whether a half-minute came first or second within one condition.</p>
+    <div class="scroll"><table>
+      <thead><tr><th>Question</th><th>Correct</th><th>Accuracy</th><th>Ordered</th></tr></thead>
+      <tbody id="timing"></tbody>
+    </table></div>
+    <p>“Ordered” counts pairs where the second class received a higher margin. Even with modest timing accuracy, the later half got a higher timing margin for 34 of 36 people during arithmetic. That suggests drift within recordings.</p>
+    <p>Baseline was always recorded first. The test cannot separate the task from every effect of order. A pretrained model also carries uncertainty about its original training corpus. These experiments reuse a small public dataset, with many overlapping fits.</p>
+    <p><a href="https://github.com/Taz33m/EEGazeML/blob/main/docs/comparison.md">Protocol, source papers and reproduction commands ↗</a></p>
+  </details>
+</section>

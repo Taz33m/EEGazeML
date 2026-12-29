@@ -1,27 +1,43 @@
 # EEGazeML
 
-**[Explore the recordings](https://taz33m.github.io/EEGazeML/) · [Inspect all 72 predictions](https://taz33m.github.io/EEGazeML/#results) · [Methods](docs/methods.md) · [Simulator](https://taz33m.github.io/EEGazeML/simulator/)**
+**[Compare models](https://taz33m.github.io/EEGazeML/#models) · [Explore recordings](https://taz33m.github.io/EEGazeML/) · [Study protocol](docs/comparison.md) · [Simulator](https://taz33m.github.io/EEGazeML/simulator/)**
 
-Can a classifier distinguish a minute of mental arithmetic from a minute of baseline EEG for someone it has never seen?
+Can a classifier distinguish mental arithmetic from baseline EEG in a person it has never seen?
 
-The model gave arithmetic the higher score for **31 of 36 people**. It classified both recordings correctly for just **11**. [Subject 00](https://taz33m.github.io/EEGazeML/#record/00/arithmetic) shows how that happens. The score rose from 26.40% to 43.56%, leaving both recordings below the 50% cutoff.
+A model that uses how 19 electrodes vary together got **54 of 72 recordings right (75.0%)**. Averaging the electrodes into five frequency bands got **45 right (62.5%)**. Both models ranked the arithmetic minute higher for 31 of 36 people. They differed in how often they put the two minutes on opposite sides of the decision boundary.
+
+[![Two interactive matrices for Subject 00. The correlation between Fp1 and Fp2 falls from 0.942 at baseline to 0.750 during arithmetic.](docs/electrodes.png)](https://taz33m.github.io/EEGazeML/#models/00/arithmetic/mdm/Fp1/Fp2)
+
+[Select an electrode pair](https://taz33m.github.io/EEGazeML/#models/00/arithmetic/mdm/Fp1/Fp2) to compare the two minutes. The maps show the correlations implied by each minute’s covariance matrix. The model uses the entire matrix and predicts each minute independently.
+
+## Same people, same minutes, different decisions
+
+Every fold holds out **both** recordings from one participant. Each classifier learns from the other 35 people. Every method gets the first 60 seconds of each recording. Each recording gets one decision, even when the model processes shorter windows internally.
+
+| Method | Correct | Accuracy | Both minutes right | Fixed | Lost |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [Five band averages](docs/methods.md) | 45/72 | 62.5% | 11/36 | — | — |
+| [Power at each electrode](https://taz33m.github.io/EEGazeML/#models/00/arithmetic/electrode) | 48/72 | 66.7% | 12/36 | 13 | 10 |
+| [Spectral shape](https://taz33m.github.io/EEGazeML/#models/00/arithmetic/shape) | 49/72 | 68.1% | 14/36 | 15 | 11 |
+| [Riemannian covariance](docs/covariance.md) | 54/72 | 75.0% | 18/36 | 18 | 9 |
+| [Frozen CBraMod + ridge](experiments/cbramod/protocol.md) | 53/72 | 73.6% | 19/36 | 15 | 7 |
+| [Three-model majority](https://taz33m.github.io/EEGazeML/#models/00/arithmetic/vote) | 54/72 | 75.0% | 20/36 | 15 | 6 |
+
+“Fixed” and “Lost” count changes from the five-band classifier. See a [correction for Subject 00](https://taz33m.github.io/EEGazeML/#models/00/arithmetic/mdm) and a [new error for Subject 23](https://taz33m.github.io/EEGazeML/#models/23/baseline/mdm). The Models page links all 72 decisions to their traces and exports the results as CSV.
+
+In a [follow-up test](https://taz33m.github.io/EEGazeML/#models/00/arithmetic/normalized), dividing each matrix by its total variance gave **57/72 (79.2%)**. We chose this test after seeing the other scores. It needs an independent cohort.
+
+**Baseline always came first.** A [timing check](docs/timing.md) found that the signal changed systematically during the arithmetic minute. We cannot separate the task from all effects of order or infer a person’s level of attention. The [comparison report](docs/comparison.md) includes uncertainty, shuffled labels and all four follow-up tests.
+
+## Inspect the original classifier
+
+[Subject 00](https://taz33m.github.io/EEGazeML/#record/00/arithmetic) illustrates the difference between ordering and classification. The five-band score rose from 26.40% to 43.56%. Both scores stayed below the 50% cutoff, so the classifier missed the arithmetic minute.
 
 [![Subject 00 with 19 EEG traces, the two predictions, and a scatter plot of all 36 paired scores](docs/recordings.png)](https://taz33m.github.io/EEGazeML/#record/00/arithmetic)
 
-Select a trace to enlarge it. Turn on **Overlay pair** to compare the same electrode across conditions. **Next error** opens another missed recording. In [Results](https://taz33m.github.io/EEGazeML/#results), change the cutoff to see which decisions flip. The ordering within each pair stays fixed.
+Select a trace to enlarge it. Turn on **Overlay pair** to compare one electrode across conditions. In [Results](https://taz33m.github.io/EEGazeML/#results), change the cutoff to see which decisions flip. The ordering within each pair stays fixed.
 
-## What the model learned
-
-| Actual condition | Predicted baseline | Predicted arithmetic |
-| --- | ---: | ---: |
-| Baseline | 24 | 12 |
-| Arithmetic | 15 | 21 |
-
-Logistic regression got **45 of 72 recordings right (62.5%)**. Always predicting baseline gets 36 right. Each of the 36 folds holds out one person's two recordings and fits the scaler and classifier on the other 35 people. The inputs are five log band powers averaged across 19 scalp electrodes over the first 60 seconds of each file.
-
-Baseline always came first. Recording order, time and artifacts can influence these scores. The target is the recording condition. This experiment cannot establish whether someone is focused or how well the model works in another population. The [protocol](docs/methods.md) covers preprocessing, the participant bootstrap and limitations.
-
-## Replay the decisions
+## Replay the five-band decisions
 
 From the repository root, use Python 3.10 or newer. These commands work offline with the standard library.
 
@@ -36,14 +52,25 @@ python3 -m src.build_site --reader-only
 
 Open `dist/index.html` directly or choose **Offline HTML** on the live site. The file contains the measurements and eight-second display previews. Replaying the decisions does not regenerate these signals or refit the models.
 
-## Rebuild from the original recordings
+## Refit the comparison offline
 
-Use Python 3.12 for the scientific dependencies.
+Use Python 3.12 with the project dependencies. The [saved study](study/) contains the measurements needed for the classifier fits. The [CBraMod feature dot products](experiments/cbramod/gram.json) let you refit the ridge heads without PyTorch or a checkpoint.
 
 ```sh
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
+python -m src.compare
+python -m src.timing
+```
+
+To regenerate all 999 label swaps, use `python -m src.compare --output results/comparison.json` with a fresh filename. See the [reproduction guide](docs/comparison.md#reproduce-the-comparison) for raw signal processing and the encoder.
+
+## Rebuild from the original recordings
+
+With the same environment active, rebuild the original spectral study.
+
+```sh
 python -m src.fetch_eegmat data/eegmat
 python -m src.study --edf-dir data/eegmat --output results/report.json
 python replay.py --report results/report.json
@@ -67,6 +94,6 @@ python tests/check_reader.py
 
 ## Data and attribution
 
-Contains information from [EEG During Mental Arithmetic Tasks 1.0.0](https://physionet.org/content/eegmat/1.0.0/) by Zyma and colleagues, available under the [Open Data Commons Attribution License 1.0](https://opendatacommons.org/licenses/by/1-0/). The power measurements, preview traces and predictions are derivatives.
+Contains information from [EEG During Mental Arithmetic Tasks 1.0.0](https://physionet.org/content/eegmat/1.0.0/) by Zyma and colleagues, available under the [Open Data Commons Attribution License 1.0](https://opendatacommons.org/licenses/by/1-0/). The power measurements, matrices, feature dot products, preview traces and predictions are derivatives.
 
 [Zyma et al., Data (2019)](https://doi.org/10.3390/data4010014) · [Pollard et al., Nature Health (2026)](https://doi.org/10.1038/s44360-026-00096-z)

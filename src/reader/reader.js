@@ -1,5 +1,5 @@
 "use strict";
-const $ = (id) => document.getElementById(id);
+
 const report = JSON.parse($("data").textContent);
 const { predictions: rows, channels, feature_names: bands, labels, pairs } = report;
 const samples = new DataView(
@@ -533,15 +533,25 @@ function changeCase(id, condition = selected.condition) {
   location.hash = link(cases[Number(id)][condition === "arithmetic" ? "a" : "b"]);
 }
 function route() {
-  const [page, id, condition] = location.hash.slice(1).split("/");
-  const view = ["method", "results"].includes(page) ? page : "record";
+  const [page, id, condition, requested, row, col] = location.hash.slice(1).split("/");
+  const view = ["method", "results", "models"].includes(page) ? page : "record";
   if (ids.includes(id) && labels.includes(condition))
     selected = cases[Number(id)][condition === "baseline" ? "b" : "a"];
-  for (const name of ["method", "results", "record"]) $(name + "-view").hidden = name !== view;
+  for (const name of ["method", "results", "models", "record"])
+    $(name + "-view").hidden = name !== view;
   document.querySelectorAll("nav a").forEach((a) => {
     if (a.hash.split("/")[0] === "#" + view) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
   });
+  if (Object.hasOwn(models, requested)) method = requested;
+  $("record-link").href = link(selected);
+  $("compare-record").href = $("models-link").href = methodLink(method, rows.indexOf(selected));
+  const map = view === "models" && method === "mdm" && channels.includes(row) && channels.includes(col);
+  if (map) {
+    $("map-row").value = String(channels.indexOf(row));
+    $("map-col").value = String(channels.indexOf(col));
+  }
+  if (view === "models") showModels();
   if (view === "record") renderCase();
   if (view === "results") results();
   document.title =
@@ -549,7 +559,12 @@ function route() {
     (view === "record"
       ? "Subject " + selected.subject_id + " / " + title(selected.condition)
       : title(view));
-  window.scrollTo(0, 0);
+  if (view !== "models" || document.body.dataset.view !== "models") window.scrollTo(0, 0);
+  if (map) {
+    $("map-title").focus({ preventScroll: true });
+    $("spatial").scrollIntoView();
+  }
+  document.body.dataset.view = view;
 }
 function step(delta) {
   changeCase(ids[(Number(selected.subject_id) + delta + ids.length) % ids.length]);
@@ -565,21 +580,22 @@ $("error").onclick = () => {
     .find((row) => !correct(row));
   if (nextError) location.hash = link(nextError);
 };
-$("share").onclick = async () => {
+$("share").onclick = () => copyLink("share", link(selected));
+async function copyLink(button, path) {
   const canonical = new URL(
-    link(selected),
+    path,
     location.protocol === "file:" ? "https://taz33m.github.io/EEGazeML/" : location.href,
   );
   try {
     await navigator.clipboard.writeText(canonical.href);
-    $("share").textContent = "Copied";
+    $(button).textContent = "Copied";
     setTimeout(() => {
-      $("share").textContent = "Copy link";
+      $(button).textContent = "Copy link";
     }, 1500);
   } catch {
     window.prompt("Copy this recording link", canonical.href);
   }
-};
+}
 document.querySelectorAll('[name="condition"]').forEach((el) => {
   el.onchange = () => changeCase(selected.subject_id, el.value);
 });
@@ -590,7 +606,8 @@ $("reset").onclick = () => {
 };
 for (const id of ids) $("subject").add(new Option("Subject " + id, id));
 channels.forEach((name, i) => $("channel").add(new Option(name, String(i))));
-$("headline").textContent = count + " / 72 correct (" + pct(report.metrics.accuracy, 1) + ")";
+$("headline").textContent =
+  "Five bands · " + count + " / 72 correct (" + pct(report.metrics.accuracy, 1) + ")";
 $("pair-note").textContent = defaultCaption;
 $("story").textContent =
   defaultCaption +
@@ -604,5 +621,6 @@ if (location.protocol === "file:") {
   $("simulator").href = "https://taz33m.github.io/EEGazeML/simulator/";
 }
 exportTable();
+initCompare();
 window.addEventListener("hashchange", route);
 route();
