@@ -1,105 +1,72 @@
 # EEGazeML
 
-Explore how a classifier distinguishes two **simulated EEG conditions**. Compare paired recordings, inspect the model’s mistakes, and turn off the simulated effect to run a negative control. Everything runs locally. No dataset or saved model is needed.
+**[Explore the recordings](https://taz33m.github.io/EEGazeML/) · [Inspect all 72 predictions](https://taz33m.github.io/EEGazeML/#results) · [Methods](docs/methods.md) · [Simulator](https://taz33m.github.io/EEGazeML/simulator/)**
 
-![EEGazeML showing a held-out recording, model contributions, and a comparison of the two power spectra](docs/explorer.png)
+Can a classifier distinguish a minute of mental arithmetic from a minute of baseline EEG for someone it has never seen?
 
-## Run the explorer
+The model gave arithmetic the higher score for **31 of 36 people**. It classified both recordings correctly for just **11**. [Subject 00](https://taz33m.github.io/EEGazeML/#record/00/arithmetic) shows how that happens. The score rose from 26.40% to 43.56%, leaving both recordings below the 50% cutoff.
 
-Use Python 3.12 from the repository root.
+[![Subject 00 with 19 EEG traces, the two predictions, and a scatter plot of all 36 paired scores](docs/recordings.png)](https://taz33m.github.io/EEGazeML/#record/00/arithmetic)
+
+Select a trace to enlarge it. Turn on **Overlay pair** to compare the same electrode across conditions. **Next error** opens another missed recording. In [Results](https://taz33m.github.io/EEGazeML/#results), change the cutoff to see which decisions flip. The ordering within each pair stays fixed.
+
+## What the model learned
+
+| Actual condition | Predicted baseline | Predicted arithmetic |
+| --- | ---: | ---: |
+| Baseline | 24 | 12 |
+| Arithmetic | 15 | 21 |
+
+Logistic regression got **45 of 72 recordings right (62.5%)**. Always predicting baseline gets 36 right. Each of the 36 folds holds out one person's two recordings and fits the scaler and classifier on the other 35 people. The inputs are five log band powers averaged across 19 scalp electrodes over the first 60 seconds of each file.
+
+Baseline always came first. Recording order, time and artifacts can influence these scores. The target is the recording condition. This experiment cannot establish whether someone is focused or how well the model works in another population. The [protocol](docs/methods.md) covers preprocessing, the participant bootstrap and limitations.
+
+## Replay the decisions
+
+From the repository root, use Python 3.10 or newer. These commands work offline with the standard library.
+
+```sh
+python3 replay.py
+python3 replay.py --subject 00
+python3 replay.py --csv audit.csv
+python3 -m src.build_site --reader-only
+```
+
+[The checker](replay.py) starts with the [saved measurements](study/report.json). It checks spectral and electrode aggregates, reconstructs each training split's scaling, tests the fitted coefficients and calculates every contribution, score and decision again. The CSV includes the intermediate values. Choose a new filename for each export.
+
+Open `dist/index.html` directly or choose **Offline HTML** on the live site. The file contains the measurements and eight-second display previews. Replaying the decisions does not regenerate these signals or refit the models.
+
+## Rebuild from the original recordings
+
+Use Python 3.12 for the scientific dependencies.
 
 ```sh
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
-python -m src.dashboard.app
+python -m src.fetch_eegmat data/eegmat
+python -m src.study --edf-dir data/eegmat --output results/report.json
+python replay.py --report results/report.json
 ```
 
-Open [localhost on port 4230](http://127.0.0.1:4230). On Windows, activate the environment with `.venv\Scripts\activate`. Use `--port` to change the port.
+The download is about 193 MiB. Each EDF must match its [pinned checksum](study/SHA256SUMS.txt). The repository contains derived results and filtered previews. The original EDF files and demographic tables stay outside the published site.
 
-1. Select **Subject 04 → Arithmetic**. The model assigns arithmetic a score of 27.7% and incorrectly predicts baseline. Compare the signed contributions with the baseline recording.
-2. Open **Channel map** and select an electrode. Both diagrams share a scale for the selected band. The positions are schematic.
-3. In **Evaluation**, select a confusion matrix cell or **Errors only**. Inspect a recording, then switch **Effect** to **None** to remove the designed condition difference. The split stays fixed.
+## Run and test locally
 
-## Reproduce the results
-
-```sh
-python -m src.run_pipeline --output results/standard
-python -m src.run_pipeline --effect none --output results/none
-python -m src.run_pipeline --effect strong --output results/strong
-```
-
-Measured with seed 42 and 48 simulated subjects. Each run fits a fresh model.
-
-| Simulated effect | Correct | Accuracy | Majority baseline | Macro F1 |
-| --- | ---: | ---: | ---: | ---: |
-| None | 12 / 24 | 50.0% | 50.0% | 0.500 |
-| Standard | 18 / 24 | 75.0% | 50.0% | 0.748 |
-| Strong | 22 / 24 | 91.7% | 50.0% | 0.917 |
-
-**These results measure recovery of a pattern built into the generator.** The labels name recording conditions. The experiment cannot establish a person’s mental state or performance on human EEG. This is one small split with two correlated observations per test subject. Null accuracy can vary with the seed.
-
-- **Signals.** Each subject contributes two 8-second recordings at 128 Hz across 21 channels. They share gain, spectral tilt and alpha peak frequency. The effect changes the relative amplitudes of simulated alpha and beta oscillations. Noise and occasional blink-like pulses vary independently of the label.
-- **Features.** Welch power density uses mean-centered, 2-second Hann windows with 50% overlap. Sum bins times bin width over [0.5, 4), [4, 8), [8, 13), [13, 30), and [30, 45) Hz. Take the base-10 log of each band’s mean channel power in µV². Trace zoom and channel selection only affect the display.
-- **Evaluation.** Both conditions stay together. The scaler, logistic regression and majority rule fit on 36 subjects. The remaining 12 provide the test rows. Ties favor baseline. The arithmetic score is uncalibrated. Each bar is a standardized feature times its fitted coefficient. Adding the intercept to the bar values gives the arithmetic log odds.
-
-Each output directory contains `predictions.csv` with all held-out predictions and powers, plus `report.json` with split IDs, metrics and model details. Matrix rows are actual classes, columns are predictions, both in baseline then arithmetic order. Precision and recall use arithmetic as positive. Existing reports in the chosen directory are replaced.
-
-Try `--seed 7`, `--subjects 96` or `--model-type random_forest`. The CLI also supports `neural_network` and `svm`. SVM scores are omitted. Only logistic regression produces signed explanations.
-
-### How much does one seed matter?
-
-For each seed, the benchmark keeps the same simulated subjects and split across all three effects. Each new seed generates fresh pairs and a new split. Choose an unused CSV filename to keep prior runs intact.
-
-```sh
-python -m src.benchmark --seeds 10 --csv results/seeds.csv
-```
-
-| Simulated effect | Mean accuracy | Range across seeds | Mean macro F1 |
-| --- | ---: | ---: | ---: |
-| None | 53.3% | 41.7–66.7% | 0.527 |
-| Standard | 77.5% | 70.8–91.7% | 0.774 |
-| Strong | 97.9% | 91.7–100% | 0.979 |
-
-Seeds 0–9 each use 36 training and 12 held-out simulated subjects. The majority baseline scores 50% throughout. One run with the effect switched off still reached 66.7% on just 24 test recordings. Each range shows the lowest and highest accuracy observed in these ten runs.
-
-## Local API
-
-The explorer includes the API. It only serves generated examples. Add `?effect=none` or `?effect=strong` to select another run.
-
-```sh
-curl http://127.0.0.1:4230/model-info
-curl http://127.0.0.1:4230/predict -H 'Content-Type: application/json' \
-  -d '{"subject_id":"04","condition":"arithmetic"}'
-```
-
-Use a subject from `test_subjects` with `baseline` or `arithmetic`. The prediction endpoint returns the corresponding held-out result. See `/signals/04` for both traces and spectra, `/health` for server status and `/report.json` or `/predictions.csv` for downloads.
-
-## Offline EDF evaluation
-
-Test file loading with generated EDF pairs in a fresh directory.
-
-```sh
-python generate_expanded_dataset.py --subjects 8 --duration 8 --output data/example
-python -m src.run_pipeline --edf-dir data/example --edf-layout eegmat --output results/edf
-```
-
-To evaluate local files, substitute a directory of complete pairs. The [EEGMat documentation](https://physionet.org/content/eegmat/1.0.0/) specifies `Subject01_1.edf` for background and `Subject01_2.edf` for arithmetic. The original loader reversed these labels. **Use `--edf-layout legacy-synthetic` only for files from the old generator with arithmetic first.** Verify filename semantics before evaluating.
-
-The CLI requires at least four paired subjects, consistent EEG channels in the same order and a common sample rate above 90 Hz. It uses the first eight seconds of each file and fits a new model solely on that directory. Verify channel types and recording quality separately. No automatic artifact rejection runs. Reports contain subject IDs and measurements, so keep local outputs private. Only generated EDF fixtures have been tested.
-
-## Changes and tests
-
-The dashboard and API no longer accept uploads or load joblib files. `train_final_fixed.py` forwards to the grouped CLI. Use exported predictions and the explorer in place of the old `--predict` and `--visualize` flags. The feature extractor expects volts and at least two seconds, returns one row per epoch and labels variability statistics by their actual definitions.
+With the dependencies installed, `python -m src.dashboard.app` serves the [study](http://127.0.0.1:4230/) and a separate [simulator](http://127.0.0.1:4230/simulator/). The simulator lets you remove the effect from generated recordings and see what happens to the classifier. See the [simulator guide](docs/simulator.md) for repeatable experiments, the local API and evaluation of your own paired EDF files.
 
 ```sh
 python -m pytest -q -W error
-```
-
-Optional browser checks use the running local dashboard in a separate terminal.
-
-```sh
-python -m pip install playwright
+python -m src.build_site
+python -m pip install playwright==1.66.1
 python -m playwright install chromium
-python tests/check_dashboard.py
+python tests/check_reader.py
 ```
+
+[CI](https://github.com/Taz33m/EEGazeML/actions/workflows/checks.yml) verifies the model and exercises the local server, standalone file and static site before publishing to Pages. The public site has no upload endpoint.
+
+## Data and attribution
+
+Contains information from [EEG During Mental Arithmetic Tasks 1.0.0](https://physionet.org/content/eegmat/1.0.0/) by Zyma and colleagues, available under the [Open Data Commons Attribution License 1.0](https://opendatacommons.org/licenses/by/1-0/). The power measurements, preview traces and predictions are derivatives.
+
+[Zyma et al., Data (2019)](https://doi.org/10.3390/data4010014) · [Pollard et al., Nature Health (2026)](https://doi.org/10.1038/s44360-026-00096-z)
