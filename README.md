@@ -47,6 +47,22 @@ Each output directory contains `predictions.csv` with all held-out predictions a
 
 Try `--seed 7`, `--subjects 96` or `--model-type random_forest`. The CLI also supports `neural_network` and `svm`. SVM scores are omitted. Only logistic regression produces signed explanations.
 
+### How much does one seed matter?
+
+For each seed, the benchmark keeps the same simulated subjects and split across all three effects. Each new seed generates fresh pairs and a new split. Choose an unused CSV filename to keep prior runs intact.
+
+```sh
+python -m src.benchmark --seeds 10 --csv results/seeds.csv
+```
+
+| Simulated effect | Mean accuracy | Range across seeds | Mean macro F1 |
+| --- | ---: | ---: | ---: |
+| None | 53.3% | 41.7–66.7% | 0.527 |
+| Standard | 77.5% | 70.8–91.7% | 0.774 |
+| Strong | 97.9% | 91.7–100% | 0.979 |
+
+Seeds 0–9 each use 36 training and 12 held-out simulated subjects. The majority baseline scores 50% throughout. One run with the effect switched off still reached 66.7% on just 24 test recordings. Each range shows the lowest and highest accuracy observed in these ten runs.
+
 ## Local API
 
 The explorer includes the API. It only serves generated examples. Add `?effect=none` or `?effect=strong` to select another run.
