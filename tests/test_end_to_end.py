@@ -73,7 +73,7 @@ def test_synthetic_prediction_and_spectrum(client, effect):
 
 def test_dashboard_files_and_health(client):
     assert client.get("/health").json == {"source": "synthetic", "status": "ok"}
-    with client.get("/") as response:
+    with client.get("/simulator/") as response:
         assert b"Signal explorer" in response.data
     for file in ["dashboard.js", "plots.js", "style.css", "mark.svg"]:
         with client.get("/static/" + file) as response:

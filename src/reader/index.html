@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Compare paired EEG recordings for 36 people. Inspect the traces, the five measurements behind each score and the errors made on unseen subjects.">
+  <title>EEGazeML — EEG during mental arithmetic</title>
+  <link rel="icon" href="data:,">
+  <style><!--STYLE--></style>
+</head>
+<body>
+<header>
+  <a class="wordmark" href="#record/00/arithmetic">EEGazeML</a>
+  <nav aria-label="Study">
+    <a href="#record" id="record-link">Recordings</a>
+    <a href="#results">Results</a>
+    <a href="#method">Method</a>
+    <a href="./simulator/" id="simulator">Simulator</a>
+  </nav>
+  <div class="tools"><a download="EEGMat-scores.csv" id="csv">CSV</a>
+    <a download="EEGazeML.html" href="./index.html" id="offline">Offline HTML</a>
+    <a href="https://github.com/Taz33m/EEGazeML">GitHub ↗</a></div>
+</header>
+<noscript>Enable JavaScript to explore the study, or download the report from GitHub.</noscript>
+<main>
+  <div class="byline">
+    <h1>EEG during mental arithmetic</h1>
+    <a href="https://physionet.org/content/eegmat/1.0.0/">PhysioNet EEGMat 1.0.0</a>
+    <span>36 subjects · 72 recordings · 19 channels</span>
+    <a href="#results" id="headline"></a>
+  </div>
+
+  <section id="record-view" aria-label="Signal explorer" hidden>
+    <div class="columns">
+      <div class="mainpane">
+        <div class="toolbar">
+          <div class="subjects">
+            <button id="prev" aria-label="Previous subject">←</button>
+            <select id="subject" aria-label="Subject"></select>
+            <button id="next" aria-label="Next subject">→</button>
+          </div>
+          <div class="options">
+            <label><input type="radio" name="condition" value="baseline"> Baseline</label>
+            <label><input type="radio" name="condition" value="arithmetic"> Arithmetic</label>
+          </div>
+          <div class="switches">
+            <button class="link" id="error">Next error</button>
+            <button class="link" id="share">Copy link</button>
+          </div>
+        </div>
+        <div class="plot">
+          <canvas id="trace" aria-label="EEG traces. Select a row to examine that channel. The channel selector below provides keyboard access." role="img"></canvas>
+          <output id="readout" hidden></output>
+        </div>
+        <div class="toolbar foot">
+          <select id="channel" aria-label="EEG channel"><option value="all">All channels</option></select>
+          <label>Window <select id="zoom"><option value="1">1 s</option><option value="2">2 s</option><option value="4" selected>4 s</option><option value="8">8 s</option></select></label>
+          <input id="time" type="range" min="0" max="4" step="0.1" value="0" aria-label="Preview start time in seconds">
+          <label><input id="overlay" type="checkbox"> Overlay pair</label>
+        </div>
+        <p class="caption" id="trace-note"></p>
+      </div>
+      <aside class="side">
+        <div class="section-title"><h2>Subject <span id="number"></span></h2><span>Held out of training</span></div>
+        <table class="scores">
+          <thead><tr><th>Recording</th><th>Task score</th><th>Prediction</th><th>Hit</th></tr></thead>
+          <tbody id="pair"></tbody>
+        </table>
+        <p id="case-note" aria-live="polite"></p>
+        <div class="section-title"><h2>All 36 pairs</h2><a href="#results">All results →</a></div>
+        <div id="scatter">
+          <svg viewBox="0 0 350 270" role="img" aria-label="Each point is one subject, with baseline task score on the horizontal axis and arithmetic task score on the vertical axis."></svg>
+          <output hidden></output>
+        </div>
+        <p id="pair-note"></p>
+        <p class="caption">Select a point to open its recordings. Above the diagonal, arithmetic scores higher. Dashed lines mark the 50% cutoff.</p>
+      </aside>
+    </div>
+
+    <div class="columns analysis">
+      <div class="mainpane">
+        <div class="section-title"><h2>How the score was calculated</h2><span id="calculation"></span></div>
+        <div class="scroll">
+          <table class="measurements">
+            <thead><tr><th>Band</th><th>µV²</th><th title="Standardized log power">z</th><th>Weight</th><th colspan="2">Log odds</th></tr></thead>
+            <tbody id="measurements"></tbody>
+          </table>
+        </div>
+        <p id="equation"></p>
+        <details><summary>Training values and calculation</summary>
+          <p>Take log₁₀ of each power, subtract its training mean, then divide by the training standard deviation. Each standardized value times its weight gives one contribution. Positive values push toward arithmetic. Displayed values are rounded.</p>
+          <table><thead><tr><th>Band</th><th>log₁₀ power</th><th>Mean</th><th>Std. dev.</th></tr></thead><tbody id="training"></tbody></table>
+        </details>
+      </div>
+      <div class="side">
+        <div class="section-title"><h2>Power spectrum</h2><span>µV²/Hz</span></div>
+        <div id="spectrum"><svg viewBox="0 0 370 182" role="img" aria-label="Mean scalp power density by frequency for each condition"></svg><output hidden></output></div>
+        <p class="caption">Solid line = baseline. Dashed line = arithmetic. Mean over 19 channels and the full 60 seconds.</p>
+      </div>
+    </div>
+    <details id="channels">
+      <summary>Channel measurements and 10-second intervals</summary>
+      <p>Power in µV² for the selected recording. Each 10-second column below is measured separately. The full minute also includes windows that cross these boundaries.</p>
+      <div class="scroll"><table id="windows"></table></div>
+      <div class="scroll"><table id="per-channel"></table></div>
+    </details>
+  </section>
+
+  <section id="results-view" hidden>
+    <div class="section-title"><h2>All predictions</h2><a id="report" download="EEGMat-report.json">Study JSON</a></div>
+    <div class="columns results-grid">
+      <div class="mainpane">
+        <div class="toolbar"><label>Show <select id="filter">
+          <option value="all">All recordings</option>
+          <option value="errors">Errors only</option>
+          <option value="00">Baseline → baseline</option>
+          <option value="01">Baseline → arithmetic</option>
+          <option value="10">Arithmetic → baseline</option>
+          <option value="11">Arithmetic → arithmetic</option>
+        </select></label><label>Order <select id="sort"><option value="id">Subject</option><option value="score">Task score</option><option value="close">Closest to cutoff</option></select></label><output id="count"></output></div>
+        <table id="records"><thead><tr><th>ID</th><th>Recording</th><th>Task score</th><th>Prediction</th><th>Hit</th></tr></thead><tbody></tbody></table>
+      </div>
+      <aside class="side">
+        <h2 id="summary"></h2>
+        <p id="comparison"></p>
+        <div class="experiment">
+          <label for="cutoff">Decision cutoff <b id="threshold"></b></label>
+          <input type="range" min="0" max="100" value="50" id="cutoff">
+          <button id="reset">Reset</button>
+        </div>
+        <p id="whatif"></p>
+        <table id="matrix"><thead><tr><th>Actual ↓</th><th>Pred. baseline</th><th>Pred. arith.</th></tr></thead><tbody></tbody></table>
+        <p class="caption">Choose a count to filter. Open a recording to inspect the original 50% decision.</p>
+        <h3>Within a subject</h3>
+        <p id="outcomes"></p>
+        <p id="ordered"></p>
+        <p><a href="#method">Study design and limitations →</a></p>
+      </aside>
+    </div>
+  </section>
+
+  <article id="method-view" hidden>
+    <h2>What does the model predict?</h2>
+    <p>Which recording was taken during arithmetic? Each person has two recordings, one before the task and one during it. The score is a logistic model output. The study does not measure attention, diagnose a condition or establish performance on a new population.</p>
+    <h3>Who was tested?</h3>
+    <p>All 36 participants in the public EEGMat dataset. For each participant, the model fits on both recordings from each of the other 35 people, then scores the two it has never seen. Repeat 36 times. No recording from the test participant contributes to scaling or training.</p>
+    <h3>What enters the model?</h3>
+    <p>The same first minute of each file at 500 Hz, using only the 19 scalp EEG channels. The heart signal, reference lead, recording length and participant metadata are excluded. The signal viewer shows a centered, filtered preview at 125 Hz, rounded to 0.1 µV. Its controls only change the display.</p>
+    <p>Welch spectra use 2-second Hann windows with 50% overlap. Sum the spectral bins in each band, multiply by 0.5 Hz and average across channels. Standardize the five log powers using the training recordings. Logistic regression maps them to an arithmetic score. A score above 50% predicts arithmetic.</p>
+    <h3>Where does it fail?</h3>
+    <p id="story"></p>
+    <p>Baseline always came first. A model can use changes over time unrelated to arithmetic. The training sets overlap across folds. The interval in Results resamples participants with their two predictions together and leaves the fitted models fixed. It describes variation in this sample. Moving the cutoff explores the same 72 recordings and cannot validate a better threshold.</p>
+    <h3>Reproduce</h3>
+    <p>From a checkout of <a href="https://github.com/Taz33m/EEGazeML">the repository</a>, run <code>python3 replay.py --subject 00</code> to reconstruct the scores from saved measurements. See the <a href="https://github.com/Taz33m/EEGazeML/blob/main/docs/methods.md">full protocol</a> for source checksums, model fitting, caveats and the original data.</p>
+    <h3>Sources</h3>
+    <p>Contains information from <a href="https://physionet.org/content/eegmat/1.0.0/">EEG During Mental Arithmetic Tasks, v1.0.0</a> by Zyma and colleagues, available under the <a href="https://opendatacommons.org/licenses/by/1-0/">Open Data Commons Attribution License 1.0</a>. The measurements, filtered excerpts and model outputs are derived here.</p>
+    <p><a href="https://doi.org/10.3390/data4010014">Zyma et al., Data (2019)</a> · <a href="https://doi.org/10.1038/s44360-026-00096-z">Pollard et al., Nature Health (2026)</a></p>
+  </article>
+</main>
+<footer>
+  <span>Derived from <a href="https://physionet.org/content/eegmat/1.0.0/">EEGMat</a> by Zyma et al. · <a href="https://opendatacommons.org/licenses/by/1-0/">ODC-By 1.0</a></span>
+  <a href="#method">Methods &amp; data sources</a>
+</footer>
+<script type="application/json" id="data"><!--DATA--></script>
+<script type="application/octet-stream" id="samples"><!--SAMPLES--></script>
+<script><!--SCRIPT--></script>
+</body>
+</html>

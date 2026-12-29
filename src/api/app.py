@@ -1,6 +1,8 @@
-"""Local, synthetic-only HTTP interface shared with the signal explorer."""
+"""Portable EEGMat study and a separate local synthetic signal API."""
 
 import argparse
+import base64
+import hashlib
 import os
 import sys
 from functools import lru_cache
@@ -12,6 +14,7 @@ if __package__ in (None, ""):
 from flask import Flask, Response, abort, jsonify, request
 from werkzeug.exceptions import HTTPException
 
+from src.build_site import reader
 from src.data_processing.synthetic_generator import CONDITIONS, EFFECTS
 from src.experiment import run_experiment
 from src.feature_extraction.brainwave_features import band_powers, spectrum
@@ -40,8 +43,9 @@ def experiment():
 
 @app.after_request
 def local_assets(response):
-    response.headers["Content-Security-Policy"] = (
-        "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'"
+    response.headers.setdefault(
+        "Content-Security-Policy",
+        "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'",
     )
     response.headers["X-Content-Type-Options"] = "nosniff"
     return response
@@ -52,7 +56,32 @@ def client_error(error):
     return jsonify(error=error.description), error.code
 
 
+@lru_cache(maxsize=1)
+def portable_page():
+    html = reader()
+
+    def digest(tag):
+        content = html.split("<" + tag + ">", 1)[1].split("</" + tag + ">", 1)[0]
+        value = base64.b64encode(hashlib.sha256(content.encode()).digest()).decode()
+        return f"'sha256-{value}'"
+
+    csp = (
+        "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; img-src data:; "
+        f"script-src {digest('script')}; style-src {digest('style')}"
+    )
+    return html, csp
+
+
 @app.get("/")
+@app.get("/index.html")
+def study():
+    html, csp = portable_page()
+    return Response(
+        html, mimetype="text/html", headers={"Content-Security-Policy": csp}
+    )
+
+
+@app.get("/simulator/")
 def dashboard():
     return app.send_static_file("index.html")
 

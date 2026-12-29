@@ -29,25 +29,27 @@ async function load() {
   const controller = new AbortController();
   pending = controller;
   const effect = $("#effect").value;
-  const query = "?effect=" + effect;
+  const frozen = document.body.dataset.static === "true";
+  const path = (file, endpoint) => frozen ?
+    "./" + effect + "/" + file : "/" + endpoint + "?effect=" + effect;
   $("#error").hidden = true;
   if (!report) $("#status").textContent = "Loading simulated recordings…";
   $("main").setAttribute("aria-busy", "true");
   $("#csv").hidden = true;
   try {
     const result = report?.effect === effect ? report :
-      await fetchJSON("/model-info" + query, controller.signal);
+      await fetchJSON(path("report.json", "model-info"), controller.signal);
     const id = subject ?? result.test_subjects[0];
-    const recording = await fetchJSON("/signals/" + id + query, controller.signal);
+    const recording = await fetchJSON(path(id + ".json", "signals/" + id), controller.signal);
     if (controller.signal.aborted) return;
     report = result;
     data = recording;
     subject = id;
     $("#subject").replaceChildren(...report.test_subjects.map(key => new Option("Subject " + key, key)));
     $("#subject").value = subject;
-    $("#csv").href = "/predictions.csv" + query;
+    $("#csv").href = path("predictions.csv", "predictions.csv");
     $("#csv").hidden = false;
-    $("#json").href = "/report.json" + query;
+    $("#json").href = path("report.json", "report.json");
     $("#intercept").textContent = signed(report.logistic.intercept);
     $("#status").textContent = "";
     $("main").setAttribute("aria-busy", "false");
@@ -57,9 +59,9 @@ async function load() {
     if (controller.signal.aborted) return;
     $("#status").textContent = "";
     $("main").setAttribute("aria-busy", "false");
-    $("#explore").hidden = $("#evaluation").hidden = true;
+    $("#explore-view").hidden = $("#evaluation-view").hidden = true;
     $("#error").hidden = false;
-    $("#summary").textContent = "Start the local server and retry.";
+    $("#summary").textContent = "Check the connection and retry.";
   }
 }
 
@@ -73,8 +75,8 @@ function showView() {
     if (link.hash === (evaluate ? "#evaluation" : "#explore")) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
-  $("#explore").hidden = evaluate;
-  $("#evaluation").hidden = !evaluate;
+  $("#explore-view").hidden = evaluate;
+  $("#evaluation-view").hidden = !evaluate;
   $("#summary").textContent = evaluate ?
     report.train_subjects.length + " training subjects · " + report.test_subjects.length +
       " test subjects · " + report.predictions.length + " test recordings" :
@@ -121,7 +123,7 @@ function showRecording() {
 }
 
 function draw(plot, pointer) {
-  if (!data || $("#explore").hidden) return;
+  if (!data || $("#explore-view").hidden) return;
   $("#start").setAttribute("aria-valuetext", $("#start").value + " seconds");
   if (plot !== "spectrum") {
     drawTraces($("#trace"), report, data.recordings[condition], $("#channels").value,
@@ -252,5 +254,5 @@ for (const plot of all(".plot")) {
   plot.onpointermove = event => draw(plot.id, event.clientX - plot.getBoundingClientRect().left);
   plot.onpointerleave = () => draw(plot.id);
 }
-window.addEventListener("hashchange", showView);
+window.addEventListener("hashchange", () => { showView(); window.scrollTo(0, 0); });
 load();

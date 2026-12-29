@@ -11,12 +11,13 @@
 <body>
   <header>
     <div class="container header">
-      <a class="brand" href="#explore"><img alt="" src="/static/mark.svg" width="30" height="30">EEGazeML</a>
+      <a class="brand" href="../">EEGazeML</a>
       <nav aria-label="Views">
+        <a href="../">← Study</a>
         <a href="#explore">Explorer</a>
         <a href="#evaluation">Evaluation</a>
       </nav>
-      <span class="badge">Synthetic data</span>
+      <span class="badge">Simulated EEG</span>
       <button id="methods" class="quiet">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></svg>
         Method
@@ -46,7 +47,7 @@
     </div>
     <p id="status" role="status"></p>
     <div id="error" role="alert" hidden>Couldn’t load the experiment. <button id="retry">Retry</button></div>
-    <div id="explore" class="grid" hidden>
+    <div id="explore-view" class="grid" hidden>
       <section class="card trace-panel" aria-label="Held-out recording">
         <div class="row controls">
           <div class="group">
@@ -112,7 +113,7 @@
         </table>
       </section>
     </div>
-    <div id="evaluation" hidden>
+    <div id="evaluation-view" hidden>
       <div class="grid">
         <section class="card">
           <div class="row"><h2>Held-out performance</h2><a id="json" class="button" href="/report.json" download>Save report</a></div>
@@ -151,7 +152,7 @@
       </section>
     </div>
     <footer>
-      <span>Simulated signals only. Performance on human recordings is unknown.</span>
+      <span>Simulated signals only. The EEGMat study uses separate recordings.</span>
       <span>Logistic regression · Seed 42</span>
     </footer>
   </main>

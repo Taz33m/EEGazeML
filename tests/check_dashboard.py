@@ -78,7 +78,7 @@ if __name__ == "__main__":
         browser = playwright.chromium.launch(executable_path=args.chromium)
         for size in [1350, 390, 320]:
             page = browser.new_page()
-            exercise(page, f"http://127.0.0.1:{args.port}", size)
+            exercise(page, f"http://127.0.0.1:{args.port}/simulator/", size)
             page.close()
             print(f"Passed at {size}px")
         browser.close()
