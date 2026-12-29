@@ -366,6 +366,7 @@ function showTiming() {
 }
 function initCompare() {
   initSpatial();
+  initReplication();
   showTiming();
   compareExport();
   $("jump-fix").onclick = () => jumpTo("fixed");
@@ -474,4 +475,95 @@ function showSpatial() {
     return pair;
   });
   tableRow(stats, ["Change", ...values[1].map((x, i) => signed(x - values[0][i]))]);
+}
+
+function replication() {
+  const { counts, summary } = comparison.replication;
+  const table = $("cohorts");
+  table.replaceChildren();
+  for (const [key, reference] of [
+    ["bands", "original"],
+    ["full", "mdm"],
+    ["normalized", "normalized"],
+  ]) {
+    const a = models[reference],
+      b = summary.models[key];
+    tableRow(table, [
+      a.name,
+      a.correct + "/72 · " + pct(a.accuracy, 1),
+      b.correct + "/1740 · " + pct(b.accuracy, 1),
+    ]);
+  }
+  $("repeat-interval").textContent =
+    "In Shin B, the change was " +
+    signedPoints(summary.normalized_minus_full) +
+    " percentage points. The 95% interval from resampling people was " +
+    summary.interval.map(signedPoints).join(" to ") +
+    " points. The data are consistent with a loss or a small gain.";
+  const results = document.querySelector("#repeat-table tbody");
+  results.replaceChildren();
+  const filter = $("repeat-class").value;
+  const hits = (pair) => (filter === "both" ? pair[0] + pair[1] : pair[Number(filter)]);
+  const people = counts.bands.map((pair, i) => {
+    const full = hits(counts.full[i]),
+      unit = hits(counts.normalized[i]);
+    return { id: i + 1, bands: hits(pair), full, unit, change: unit - full };
+  });
+  if ($("repeat-sort").value === "change") people.sort((a, b) => b.change - a.change);
+  const better = people.filter((p) => p.change > 0).length,
+    worse = people.filter((p) => p.change < 0).length;
+  $("repeat-diff").textContent =
+    (filter === "both" ? 60 : 30) +
+    " trials each. Unit trace improved " +
+    better +
+    " scores, tied " +
+    (people.length - better - worse) +
+    " and lowered " +
+    worse +
+    ".";
+  for (const p of people) {
+    const bar = document.createElement("span"),
+      fill = document.createElement("i");
+    bar.className = "bar";
+    bar.setAttribute("aria-hidden", "true");
+    fill.style.width = (100 * Math.abs(p.change)) / 60 + "%";
+    fill.style.left = 50 + (100 * Math.min(p.change, 0)) / 60 + "%";
+    bar.append(fill);
+    tableRow(results, [p.id, p.bands, p.full, p.unit, (p.change > 0 ? "+" : "") + p.change, bar]);
+  }
+}
+function initReplication() {
+  $("repeat-sort").onchange = $("repeat-class").onchange = replication;
+  const { counts, calibration, source, labels: conditions } = comparison.replication;
+  for (const [key, name] of [
+    ["unmodified", "Without calibration"],
+    ["aligned", "With calibration"],
+  ]) {
+    const rows = calibration[key];
+    const hits = rows.reduce((total, [a, b]) => total + a + b, 0);
+    const oneLabel = rows.filter(([a, b]) => Math.abs(a - b) === 20).length;
+    tableRow($("calibration"), [name, hits + "/1160", pct(hits / 1160, 1), oneLabel + "/29"]);
+  }
+  const table = [
+    "participant,condition,trials,bands_correct,full_correct,unit_trace_correct,later_trials,later_full_correct,later_aligned_correct,source",
+  ];
+  counts.bands.forEach((pair, i) =>
+    conditions.forEach((condition, j) => {
+      table.push(
+        [
+          i + 1,
+          condition,
+          30,
+          pair[j],
+          counts.full[i][j],
+          counts.normalized[i][j],
+          20,
+          calibration.unmodified[i][j],
+          calibration.aligned[i][j],
+          '"' + source + '"',
+        ].join(","),
+      );
+    }),
+  );
+  download("download-counts", table.join("\r\n") + "\r\n", "text/csv");
 }

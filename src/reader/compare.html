@@ -3,7 +3,7 @@
     <h2>Same 72 recordings, different models</h2>
     <a id="download-methods" download="EEGMat-comparison.csv">All decisions (CSV)</a>
   </div>
-  <p>Each test holds out one person and both of their recordings. Select a model to see what changed from the original five-band prediction.</p>
+  <p>Each test holds out one person and both of their recordings. Select a model to see what changed from the original five-band prediction. <a href="#replication">Compare with 1,740 randomized trials →</a></p>
   <div class="scroll">
     <table class="standings">
       <thead><tr><th>Method</th><th>Correct</th><th>Accuracy</th><th>F1</th><th>Both right</th><th>Fixed</th><th>Lost</th><th>Change (pp)</th><th>95% interval (pp)</th></tr></thead>
@@ -13,7 +13,7 @@
   <p class="caption">F1 averages both classes. “Both right” counts people. Change is in percentage points versus five bands. Intervals resample people with their predictions held fixed.</p>
   <details id="follow-up">
     <summary>Follow-up tests · what happens when we change the covariance matrix?</summary>
-    <p>We ran these checks after seeing the results above. They reuse all 36 participants. A higher score here needs confirmation in a new study.</p>
+    <p>We ran these checks after seeing the results above. They reuse all 36 participants. We repeated the unit-trace test in a <a href="#replication">separate study with 29 people</a>.</p>
     <div class="scroll">
       <table class="standings">
         <thead><tr><th>Exploratory method</th><th>Correct</th><th>Accuracy</th><th>F1</th><th>Both right</th><th>Fixed</th><th>Lost</th><th>Change (pp)</th><th>95% interval (pp)</th></tr></thead>
@@ -91,4 +91,61 @@
     <p>Baseline was always recorded first. The test cannot separate the task from every effect of order. A pretrained model also carries uncertainty about its original training corpus. These experiments reuse a small public dataset, with many overlapping fits.</p>
     <p><a href="https://github.com/Taz33m/EEGazeML/blob/main/docs/comparison.md">Protocol, source papers and reproduction commands ↗</a></p>
   </details>
+</section>
+
+<section id="replication-view" hidden>
+  <div class="section-title">
+    <h1>Does removing overall scale help in a second study?</h1>
+    <a href="#models">← EEGMat models</a>
+  </div>
+  <div class="columns">
+    <div class="mainpane">
+      <h2>Two studies, separate tests</h2>
+      <table>
+        <thead><tr><th>Classifier</th><th>EEGMat</th><th>Shin B</th></tr></thead>
+        <tbody id="cohorts"></tbody>
+      </table>
+      <p>In EEGMat, dividing each covariance matrix by its trace gained three correct decisions. In Shin B it lost 19. The improvement did not repeat.</p>
+      <p id="repeat-interval"></p>
+      <h3>What changed between studies?</h3>
+      <table>
+        <thead><tr><th>Protocol</th><th>EEGMat</th><th>Shin B</th></tr></thead>
+        <tbody>
+          <tr><td>People</td><td>36</td><td>29</td></tr>
+          <tr><td>Order</td><td>Baseline first</td><td>Randomized</td></tr>
+          <tr><td>Decision</td><td>60 s</td><td>10 s</td></tr>
+          <tr><td>Trials per person</td><td>2</td><td>60</td></tr>
+          <tr><td>EEG channels</td><td>19</td><td>30</td></tr>
+          <tr><td>Sample rate</td><td>500 Hz</td><td>200 Hz</td></tr>
+        </tbody>
+      </table>
+      <p>Each classifier was refitted within each study, holding out one person at a time. In Shin B all three sessions from the test person stayed out of training. A constant prediction gets 50% in either study.</p>
+      <p>Randomization addresses the order problem. Trial duration, hardware and the participant group also changed. The difference in accuracy cannot tell us which change mattered most.</p>
+      <h3>Exploratory test / One earlier session for calibration</h3>
+      <p>Full covariance predicted a single label for every trial for 12 of the 29 people. Could a personal reference help? We reserved the first session for calibration and scored only the last two sessions in both tests.</p>
+      <table>
+        <thead><tr><th>Covariance</th><th>Correct</th><th>Accuracy</th><th>One label</th></tr></thead>
+        <tbody id="calibration"></tbody>
+      </table>
+      <p>With calibration, 3 people received only one label across 40 trials, down from 14. The gain was 3.2 percentage points. The 95% participant interval runs from −0.3 to +6.9 points, so the accuracy gain is uncertain.</p>
+      <p><a href="https://github.com/Taz33m/EEGazeML/blob/main/experiments/shin/protocol.md">Protocol and reproduction steps ↗</a></p>
+      <p class="caption">Trial counts derived from <a href="https://doi.org/10.82901/nemar.nm000268">Shin et al., Experiment B</a> via NEMAR.</p>
+    </div>
+    <div class="side">
+      <div class="section-title">
+        <h2>Shin B / Correct trials per person</h2>
+        <a download="ShinB-counts.csv" id="download-counts">Counts (CSV)</a>
+      </div>
+      <div class="options">
+        <label>Show <select id="repeat-class"><option value="both">All trials</option><option value="0">Rest</option><option value="1">Subtraction</option></select></label>
+        <label>Sort <select id="repeat-sort"><option value="change">Change</option><option value="id">Participant</option></select></label>
+      </div>
+      <p id="repeat-diff" aria-live="polite"></p>
+      <table id="repeat-table">
+        <thead><tr><th>ID</th><th>Bands</th><th>Full</th><th>Unit trace</th><th>Δ</th><th>Loss / gain</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p class="caption">Δ is unit trace minus full covariance. Each bar spans at most 30 trials on either side of zero.</p>
+    </div>
+  </div>
 </section>

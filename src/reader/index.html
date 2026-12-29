@@ -143,7 +143,7 @@
 
   <article id="method-view" hidden>
     <h2>What does the model predict?</h2>
-    <p>Recordings and Results show the original five-band classifier. <a href="#models">Models</a> compares the same 72 decisions with electrode-level features, covariance, a frozen CBraMod encoder and voting. Each method learns from the other 35 participants.</p>
+    <p>Recordings and Results show the original five-band classifier. <a href="#models">Models</a> compares the same 72 decisions with electrode-level features, covariance, a frozen CBraMod encoder and voting. Each method learns from the other 35 participants. The <a href="#replication">replication</a> tests three methods in a second study with randomized trial order.</p>
     <p>Which recording was taken during arithmetic? Each person has two recordings, one before the task and one during it. The score is a logistic model output. The study does not measure attention, diagnose a condition or establish performance on a new population.</p>
     <h3>Who was tested?</h3>
     <p>All 36 participants in the public EEGMat dataset. For each participant, the model fits on both recordings from each of the other 35 people, then scores the two it has never seen. Repeat 36 times. No recording from the test participant contributes to scaling or training.</p>

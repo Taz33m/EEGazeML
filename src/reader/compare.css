@@ -328,3 +328,63 @@
   outline: 1px dotted black;
   outline-offset: 2px;
 }
+body[data-view="replication"] :is(.byline, #csv) {
+  display: none;
+}
+#replication-view > .section-title {
+  border-bottom: 1px solid;
+}
+#replication-view .columns {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+}
+#replication-view .mainpane h2 {
+  margin-top: 14px;
+}
+#replication-view table {
+  margin: 12px 0;
+}
+#replication-view .caption {
+  margin: 12px 0;
+}
+#repeat-table :is(th, td) {
+  padding-block: 3px;
+}
+#repeat-table :is(th, td):last-child {
+  width: 42%;
+  text-align: center;
+}
+#repeat-table .bar {
+  width: 100%;
+}
+#repeat-table .bar::before {
+  top: -4px;
+  bottom: -4px;
+}
+#repeat-table tbody tr:hover {
+  background: #eee;
+}
+@media (max-width: 890px) {
+  #replication-view .columns {
+    display: block;
+  }
+  #replication-view .side {
+    border-left: none;
+    padding-left: 0;
+    border-top: 1px solid;
+  }
+  #replication-view .mainpane {
+    padding-right: 0;
+  }
+}
+@media (max-width: 490px) {
+  #replication-view table {
+    font-size: 12px;
+  }
+  #replication-view :is(td, th) {
+    padding-inline: 2px;
+    white-space: normal;
+  }
+  #repeat-table :is(th, td):last-child {
+    width: 27%;
+  }
+}

@@ -534,10 +534,10 @@ function changeCase(id, condition = selected.condition) {
 }
 function route() {
   const [page, id, condition, requested, row, col] = location.hash.slice(1).split("/");
-  const view = ["method", "results", "models"].includes(page) ? page : "record";
+  const view = ["method", "results", "models", "replication"].includes(page) ? page : "record";
   if (ids.includes(id) && labels.includes(condition))
     selected = cases[Number(id)][condition === "baseline" ? "b" : "a"];
-  for (const name of ["method", "results", "models", "record"])
+  for (const name of ["method", "results", "models", "replication", "record"])
     $(name + "-view").hidden = name !== view;
   document.querySelectorAll("nav a").forEach((a) => {
     if (a.hash.split("/")[0] === "#" + view) a.setAttribute("aria-current", "page");
@@ -554,6 +554,7 @@ function route() {
   if (view === "models") showModels();
   if (view === "record") renderCase();
   if (view === "results") results();
+  if (view === "replication") replication();
   document.title =
     "EEGazeML — " +
     (view === "record"

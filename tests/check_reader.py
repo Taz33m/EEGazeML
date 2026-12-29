@@ -78,6 +78,7 @@ def inspect(page, url, width):
     expect(el("#story")).to_contain_text("43.56%")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     compare_models(page)
+    compare_cohorts(page)
     assert not errors, errors
 
 
@@ -141,6 +142,29 @@ def compare_models(page):
         assert len(rows) == 72
         assert sum(r["correct"] == "true" for r in rows) == model["correct"]
         assert [float(r["margin"]) for r in rows] == model["margins"]
+
+
+def compare_cohorts(page):
+    el = page.locator
+    el('#models-view a[href="#replication"]').first.click()
+    expect(el("#cohorts tr")).to_have_count(3)
+    expect(el("#cohorts tr").nth(1)).to_contain_text("957/1740")
+    expect(el("#calibration tr").last).to_contain_text("665/1160")
+    expect(el("#calibration tr").last).to_contain_text("3/29")
+    expect(el("#repeat-table tbody tr")).to_have_count(29)
+    expect(el("#repeat-diff")).to_contain_text("12 scores")
+    el("#repeat-class").select_option("1")
+    el("#repeat-sort").select_option("id")
+    expect(el("#repeat-diff")).to_contain_text("30 trials each")
+    expect(el("#repeat-table tbody tr").first.locator("td").nth(3)).to_have_text("23")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    with page.expect_download() as event:
+        el("#download-counts").click()
+    with Path(event.value.path()).open() as f:
+        rows = list(csv.DictReader(f))
+    assert len(rows) == 58
+    assert sum(int(r["unit_trace_correct"]) for r in rows) == 938
+    assert sum(int(r["later_aligned_correct"]) for r in rows) == 665
 
 
 def main():

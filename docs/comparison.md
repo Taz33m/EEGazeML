@@ -1,5 +1,7 @@
 # Changing the representation, keeping the test fixed
 
+[Second study](../experiments/shin/protocol.md) · The unit-trace gain in EEGMat did not repeat in 1,740 randomized trials. The original comparison plan below covers EEGMat only.
+
 ## Comparison plan
 
 The original EEGazeML study uses a mean over electrodes in each frequency band. Does it help to preserve where each measurement came from? This comparison was specified after seeing the original results, before scoring the alternatives. It reuses the cohort. Treat this as exploratory model development, with no independent confirmation cohort.

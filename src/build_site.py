@@ -45,6 +45,9 @@ def reader():
         key: [r["margin"] for r in task["predictions"]]
         for key, task in timing["tasks"].items()
     }
+    comparison["replication"] = json.loads(
+        (ROOT / "experiments/shin/results.json").read_text(encoding="utf-8")
+    )
     comparison = json.dumps(comparison, separators=(",", ":"), allow_nan=False)
     template = (READER / "index.html").read_text(encoding="utf-8")
     for tag, text in [
